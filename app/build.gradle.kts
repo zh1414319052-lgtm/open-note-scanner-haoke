@@ -117,7 +117,7 @@ dependencies {
     implementation("com.github.MikeOrtiz:TouchImageView:3.7.1")
     implementation("com.github.matomo-org:matomo-sdk-android:4.1.4")
 
-    val itextpdfVersion = "7.2.5"
+    val itextpdfVersion = "9.8.2"
     implementation("com.itextpdf:kernel:$itextpdfVersion")
     implementation("com.itextpdf:layout:$itextpdfVersion")
     implementation("com.itextpdf:io:$itextpdfVersion")
