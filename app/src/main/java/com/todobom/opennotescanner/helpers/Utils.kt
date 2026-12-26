@@ -1,241 +1,160 @@
 package com.todobom.opennotescanner.helpers
 
-import android.content.ContentValues
 import android.content.Context
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Point
-import android.os.Environment
-import android.preference.PreferenceManager
-import android.provider.MediaStore
-import android.view.WindowManager
+import android.net.Uri
+import android.util.Log
 import com.todobom.opennotescanner.OpenNoteScannerActivity
-import java.io.File
-import java.util.*
 import java.util.regex.Pattern
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-class Utils(
-        private val _context: Context
-) {
-    private val mSharedPref: SharedPreferences = PreferenceManager.getDefaultSharedPreferences(_context)
+class Utils(private val _context: Context) {
 
-    /*
-       * Reading file paths from SDCard
-       */
-    val filePaths: ArrayList<String>
-        get() {
-            val filePaths = ArrayList<String>()
-            val directory = File(
-                    Environment.getExternalStorageDirectory()
-                            .toString() + File.separator + mSharedPref.getString("storage_folder", "OpenNoteScanner"))
-
-            // check for directory
-            if (directory.isDirectory) {
-                // getting list of file paths
-                val listFiles = directory.listFiles()
-                Arrays.sort(listFiles) { f1, f2 -> f2.name.compareTo(f1.name) }
-
-                // Check for count
-                if (listFiles.size > 0) {
-
-                    // loop through all files
-                    for (i in listFiles.indices) {
-
-                        // get file path
-                        val filePath = listFiles[i].absolutePath
-
-                        // check for supported file extension
-                        if (isSupportedFile(filePath)) {
-                            // Add image path to array list
-                            filePaths.add(filePath)
-                        }
-                    }
-                }
-            }
-            return filePaths
-        }
-
-    /*
-     * Check supported file extensions
-     *
-     * @returns boolean
-     */
-    private fun isSupportedFile(filePath: String): Boolean {
-        val ext = filePath.substring(filePath.lastIndexOf(".") + 1,
-                filePath.length)
-        return AppConstant.FILE_EXTN.contains(ext.toLowerCase(Locale.getDefault()))
-    }// Older device
-
-    /*
-       * getting screen width
-       */
-    val screenWidth: Int
-        get() {
-            val columnWidth: Int
-            val wm = _context
-                    .getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val display = wm.defaultDisplay
-            val point = Point()
-            try {
-                display.getSize(point)
-            } catch (ignore: NoSuchMethodError) { // Older device
-                point.x = display.width
-                point.y = display.height
-            }
-            columnWidth = point.x
-            return columnWidth
-        }
+    val scanItems: ArrayList<ScanItem>
+        get() = StorageHelper.queryScannedImages(_context)
 
     companion object {
+        private const val TAG = "OpenNoteScanner-Utils"
+
         @JvmStatic
         val maxTextureSize: Int
             get() {
-                // Safe minimum default size
-                val IMAGE_MAX_BITMAP_DIMENSION = 2048
-
-                // Get EGL Display
-                val egl = EGLContext.getEGL() as EGL10
-                val display = egl.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY)
-
-                // Initialise
-                val version = IntArray(2)
-                egl.eglInitialize(display, version)
-
-                // Query total number of configurations
-                val totalConfigurations = IntArray(1)
-                egl.eglGetConfigs(display, null, 0, totalConfigurations)
-
-                // Query actual list configurations
-                val configurationsList = arrayOfNulls<EGLConfig>(totalConfigurations[0])
-                egl.eglGetConfigs(display, configurationsList, totalConfigurations[0], totalConfigurations)
-                val textureSize = IntArray(1)
-                var maximumTextureSize = 0
-
-                // Iterate through all the configurations to located the maximum texture size
-                for (i in 0 until totalConfigurations[0]) {
-                    // Only need to check for width since opengl textures are always squared
-                    egl.eglGetConfigAttrib(display, configurationsList[i], EGL10.EGL_MAX_PBUFFER_WIDTH, textureSize)
-
-                    // Keep track of the maximum texture size
-                    if (maximumTextureSize < textureSize[0]) maximumTextureSize = textureSize[0]
+                val defaultMax = 2048
+                return try {
+                    val egl = EGLContext.getEGL() as EGL10
+                    val display = egl.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY)
+                    val version = IntArray(2)
+                    egl.eglInitialize(display, version)
+                    val totalConfigurations = IntArray(1)
+                    egl.eglGetConfigs(display, null, 0, totalConfigurations)
+                    val configurationsList = arrayOfNulls<EGLConfig>(totalConfigurations[0])
+                    egl.eglGetConfigs(display, configurationsList, totalConfigurations[0], totalConfigurations)
+                    val textureSize = IntArray(1)
+                    var maximumTextureSize = 0
+                    for (i in 0 until totalConfigurations[0]) {
+                        egl.eglGetConfigAttrib(display, configurationsList[i], EGL10.EGL_MAX_PBUFFER_WIDTH, textureSize)
+                        if (maximumTextureSize < textureSize[0]) {
+                            maximumTextureSize = textureSize[0]
+                        }
+                    }
+                    egl.eglTerminate(display)
+                    max(maximumTextureSize, defaultMax)
+                } catch (_: Throwable) {
+                    defaultMax
                 }
-
-                // Release
-                egl.eglTerminate(display)
-
-                // Return largest texture size found, or default
-                return Math.max(maximumTextureSize, IMAGE_MAX_BITMAP_DIMENSION)
             }
 
         @JvmStatic
         fun isMatch(s: String?, pattern: String?): Boolean {
+            if (s == null || pattern == null) return false
             return try {
                 val patt = Pattern.compile(pattern)
-                val matcher = patt.matcher(s)
-                matcher.matches()
-            } catch (e: RuntimeException) {
+                patt.matcher(s).matches()
+            } catch (_: RuntimeException) {
                 false
             }
         }
 
-        fun decodeSampledBitmapFromUri(path: String?, reqWidth: Int, reqHeight: Int): Bitmap? {
-            var bm: Bitmap? = null
-            // First decode with inJustDecodeBounds=true to check dimensions
-            val options = BitmapFactory.Options()
-            options.inJustDecodeBounds = true
-            BitmapFactory.decodeFile(path, options)
+        @JvmStatic
+        fun parsePositiveFloat(value: String?): Float {
+            if (value.isNullOrBlank()) return 0f
+            val parsed = value.trim().toFloatOrNull() ?: return 0f
+            return if (parsed.isFinite() && parsed > 0f) parsed else 0f
+        }
 
-            // Calculate inSampleSize
-            options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
+        @JvmStatic
+        fun decodeSampledBitmapFromUri(
+            context: Context,
+            uri: Uri,
+            reqWidth: Int,
+            reqHeight: Int
+        ): Bitmap? {
+            val safeW = max(reqWidth, 1)
+            val safeH = max(reqHeight, 1)
+            return try {
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                val boundsStream = context.contentResolver.openInputStream(uri) ?: return null
+                boundsStream.use { input ->
+                    BitmapFactory.decodeStream(input, null, options)
+                }
+                if (options.outWidth <= 0 || options.outHeight <= 0) return null
 
-            // Decode bitmap with inSampleSize set
-            options.inJustDecodeBounds = false
-            bm = BitmapFactory.decodeFile(path, options)
-            return bm
+                options.inSampleSize = calculateInSampleSize(options, safeW, safeH)
+                options.inJustDecodeBounds = false
+
+                val decodeStream = context.contentResolver.openInputStream(uri) ?: return null
+                decodeStream.use { input ->
+                    BitmapFactory.decodeStream(input, null, options)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed decoding sampled bitmap for $uri", e)
+                null
+            }
         }
 
         fun calculateInSampleSize(
-                options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
-
-            // Raw height and width of image
+            options: BitmapFactory.Options,
+            reqWidth: Int,
+            reqHeight: Int
+        ): Int {
             val height = options.outHeight
             val width = options.outWidth
             var inSampleSize = 1
             if (height > reqHeight || width > reqWidth) {
-                inSampleSize = if (width > height) {
-                    Math.round(height.toFloat() / reqHeight.toFloat())
+                val ratio = if (width > height) {
+                    (height.toFloat() / reqHeight.toFloat()).roundToInt()
                 } else {
-                    Math.round(width.toFloat() / reqWidth.toFloat())
+                    (width.toFloat() / reqWidth.toFloat()).roundToInt()
                 }
+                inSampleSize = max(1, ratio)
             }
             return inSampleSize
         }
 
-        fun addImageToGallery(filePath: String?, context: Context) {
-            val values = ContentValues()
-            values.put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
-            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            values.put(MediaStore.MediaColumns.DATA, filePath)
-            context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        }
-
         @JvmStatic
-        fun removeImageFromGallery(filePath: String, context: Context) {
-            context.contentResolver.delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    MediaStore.Images.Media.DATA
-                            + "='"
-                            + filePath
-                            + "'", null)
-        }
-
-        @JvmStatic
-        fun isPackageInstalled(context: Context, packagename: String): Boolean {
-            val pm = context.packageManager
-            var app_installed = false
-            app_installed = try {
-                val info = pm.getPackageInfo(packagename, PackageManager.GET_ACTIVITIES)
-                val label = info.applicationInfo.loadLabel(pm) as String
-                label != null
-            } catch (e: PackageManager.NameNotFoundException) {
+        fun isPackageInstalled(context: Context, packageName: String): Boolean {
+            return try {
+                context.packageManager.getPackageInfo(packageName, PackageManager.GET_ACTIVITIES)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
                 false
             }
-            return app_installed
         }
 
-
         @JvmStatic
-        fun getDocumentArea(width: Int, height: Int, mainActivity: OpenNoteScannerActivity): IntArray? {
+        fun getDocumentArea(width: Int, height: Int, mainActivity: OpenNoteScannerActivity): IntArray {
             val documentArea = IntArray(4)
 
-            // attention: axis are swapped
+            // Attention: camera axes are swapped in portrait.
             val imageRatio = width.toFloat() / height.toFloat()
             val bottomPos: Int
             val topPos: Int
             val leftPos: Int
             val rightPos: Int
 
-            var documentAspectRatio = mainActivity.mDocumentAspectRatio
+            val documentAspectRatio = mainActivity.mDocumentAspectRatio
 
             if (documentAspectRatio == 0.0) {
-                throw Exception("do not use getDocumentArea without an aspect ratio")
+                throw IllegalStateException("do not use getDocumentArea without an aspect ratio")
             } else if (imageRatio >= documentAspectRatio) {
-                val documentWidth: Float = (height - height/10).toFloat()
-                val documentHeight: Float = (documentWidth.toFloat() * documentAspectRatio).toFloat()
+                val documentWidth = (height - height / 10).toFloat()
+                val documentHeight = (documentWidth * documentAspectRatio).toFloat()
 
                 topPos = height / 20
                 bottomPos = height - topPos
                 leftPos = ((width - documentHeight) / 2).toInt()
                 rightPos = width - leftPos
             } else {
-                val documentHeight: Float = (width - width/5).toFloat()
-                val documentWidth: Float = (documentHeight / documentAspectRatio).toFloat()
+                val documentHeight = (width - width / 5).toFloat()
+                val documentWidth = (documentHeight / documentAspectRatio).toFloat()
 
-                leftPos = width/10
+                leftPos = width / 10
                 rightPos = width - leftPos
                 topPos = ((height - documentWidth) / 2).toInt()
                 bottomPos = height - topPos
@@ -249,40 +168,27 @@ class Utils(
         }
 
         @JvmStatic
-        fun getHotArea(width: Int, height: Int, mainActivity: OpenNoteScannerActivity): IntArray? {
-            var hotArea = IntArray(4)
-
-            // attention: axis are swapped
-            val imageRatio = width.toFloat() / height.toFloat()
-            val bottomPos: Int
-            val topPos: Int
-            val leftPos: Int
-            val rightPos: Int
-
-            var documentAspectRatio = mainActivity.mDocumentAspectRatio
+        fun getHotArea(width: Int, height: Int, mainActivity: OpenNoteScannerActivity): IntArray {
+            val documentAspectRatio = mainActivity.mDocumentAspectRatio
 
             if (documentAspectRatio == 0.0) {
+                val hotArea = IntArray(4)
                 val baseMeasure = height / 4
-                bottomPos = height - baseMeasure
-                topPos = baseMeasure
-                leftPos = width / 2 - baseMeasure
-                rightPos = width / 2 + baseMeasure
-                hotArea[0] = leftPos
-                hotArea[1] = topPos
-                hotArea[2] = rightPos
-                hotArea[3] = bottomPos
+                hotArea[0] = width / 2 - baseMeasure
+                hotArea[1] = baseMeasure
+                hotArea[2] = width / 2 + baseMeasure
+                hotArea[3] = height - baseMeasure
                 return hotArea
             }
 
-            hotArea = Utils.getDocumentArea(width, height, mainActivity)!!
-            val hotOffset = height/10
+            val hotArea = getDocumentArea(width, height, mainActivity)
+            val hotOffset = height / 10
 
             hotArea[0] += hotOffset
             hotArea[1] += hotOffset
             hotArea[2] -= hotOffset
             hotArea[3] -= hotOffset
-            return hotArea;
+            return hotArea
         }
     }
-
 }

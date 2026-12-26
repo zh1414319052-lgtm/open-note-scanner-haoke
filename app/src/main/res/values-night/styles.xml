@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Night mode polarity overrides for Style B -->
+    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/swiss_pine</item>
+        <item name="colorPrimaryDark">@color/swiss_bg</item>
+        <item name="colorPrimaryVariant">@color/swiss_pine_pressed</item>
+        <item name="colorOnPrimary">#07241A</item>
+        <item name="colorSecondary">@color/swiss_pine</item>
+        <item name="colorOnSecondary">#07241A</item>
+        <item name="colorAccent">@color/swiss_pine</item>
+        <item name="colorSurface">@color/swiss_surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:colorBackground">@color/swiss_bg</item>
+        <item name="android:windowBackground">@color/swiss_bg</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:statusBarColor">@color/swiss_bg</item>
+        <item name="android:navigationBarColor">@color/swiss_bg</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="actionBarPopupTheme">@style/SwissPopupOverlay</item>
+        <item name="popupMenuStyle">@style/SwissPopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/SwissPopupMenu</item>
+        <item name="alertDialogTheme">@style/SwissAlertDialogTheme</item>
+        <item name="materialAlertDialogTheme">@style/SwissAlertDialogTheme</item>
+        <item name="switchStyle">@style/SwissSwitchStyle</item>
+    </style>
+
+    <style name="SwissPopupOverlay" parent="ThemeOverlay.MaterialComponents.Dark">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="colorControlNormal">@color/text_primary</item>
+        <item name="popupMenuStyle">@style/SwissPopupMenu</item>
+    </style>
+
+    <style name="SwissAlertDialogTheme" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="isLightTheme">false</item>
+        <item name="android:windowBackground">@drawable/bg_swiss_dialog_surface</item>
+        <item name="android:colorBackground">@color/swiss_surface</item>
+        <item name="colorBackgroundFloating">@color/swiss_surface</item>
+        <item name="colorSurface">@color/swiss_surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorPrimary">@color/swiss_pine</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="alertDialogStyle">@style/SwissAlertDialogStyle</item>
+        <item name="buttonBarPositiveButtonStyle">@style/SwissDialogPositiveButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/SwissDialogNegativeButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/SwissDialogNegativeButton</item>
+    </style>
+</resources>

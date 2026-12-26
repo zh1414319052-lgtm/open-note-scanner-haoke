@@ -1,10 +1,8 @@
 package com.todobom.opennotescanner.helpers
 
-import android.app.Activity
 import android.app.Dialog
-import android.content.DialogInterface
 import android.os.Bundle
-import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
@@ -16,28 +14,35 @@ class ScanTopicDialogFragment : DialogFragment() {
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val activity = activity!!
-        val listener = activity as SetTopicDialogListener
+        val hostActivity = requireActivity()
+        val listener = hostActivity as SetTopicDialogListener
 
-        val alertDialogBuilder = AlertDialog.Builder(activity)
-        alertDialogBuilder.setTitle(R.string.set_scan_topic)
-        val inflater = activity.layoutInflater
-        val view = inflater.inflate(R.layout.dialog_scan_topic, null)
-        alertDialogBuilder.setView(view)
+        val view = hostActivity.layoutInflater.inflate(R.layout.dialog_scan_topic, null)
         val scanTopic = view.findViewById<EditText>(R.id.editTextScanTopic)
-        alertDialogBuilder.setPositiveButton(R.string.set_scan_topic) { _: DialogInterface?, _: Int ->
-            listener.onFinishTopicDialog(scanTopic.text.toString())
-            dismiss()
-            activity.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
-        }
-        alertDialogBuilder.setNegativeButton(R.string.skip_scan_topic) { dialog: DialogInterface?, _: Int ->
-            if (dialog != null) {
+
+        val dialog = AlertDialog.Builder(hostActivity)
+            .setTitle(R.string.set_scan_topic)
+            .setView(view)
+            .setPositiveButton(R.string.set_scan_topic) { d, _ ->
+                listener.onFinishTopicDialog(scanTopic.text?.toString())
+                d.dismiss()
+            }
+            .setNegativeButton(R.string.skip_scan_topic) { d, _ ->
                 listener.onFinishTopicDialog(null)
+                d.dismiss()
+            }
+            .create()
+
+        scanTopic.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                listener.onFinishTopicDialog(scanTopic.text?.toString())
                 dialog.dismiss()
-                activity.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
+                true
+            } else {
+                false
             }
         }
-        return alertDialogBuilder.create()
+        return dialog
     }
 
     init {

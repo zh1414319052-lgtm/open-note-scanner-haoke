@@ -1,40 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     tools:context=".GalleryGridActivity">
 
     <item
+        android:id="@+id/action_import_gallery"
+        android:icon="@drawable/ic_swiss_import"
+        android:orderInCategory="50"
+        android:title="@string/action_import_gallery"
+        app:iconTint="@color/text_primary"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_id_card"
+        android:icon="@drawable/ic_swiss_idcard"
+        android:orderInCategory="60"
+        android:title="@string/action_id_card"
+        app:iconTint="@color/text_primary"
+        app:showAsAction="ifRoom" />
+
+    <item
+        android:id="@+id/action_move_group"
+        android:icon="@drawable/ic_swiss_folder"
+        android:orderInCategory="95"
+        android:title="@string/action_move_group"
+        app:iconTint="@color/text_primary"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_delete"
-        android:title="@string/action_delete"
-        android:orderInCategory="100"
         android:icon="@drawable/ic_delete_white_24dp"
+        android:orderInCategory="100"
+        android:title="@string/action_delete"
+        app:iconTint="@color/swiss_danger"
         app:showAsAction="always" />
 
     <item
         android:id="@+id/action_pdfexport"
-        android:title="@string/action_pdfexport"
-        android:orderInCategory="100"
         android:icon="@drawable/ic_menu_pdf"
-        app:showAsAction="always" />
-
-    <item
-        android:id="@+id/action_tag"
-        android:title="@string/action_tag"
-        android:orderInCategory="100"
-        android:icon="@drawable/ic_menu_tag"
+        android:orderInCategory="110"
+        android:title="@string/action_pdfexport"
+        app:iconTint="@color/swiss_pine"
         app:showAsAction="always" />
 
     <item
         android:id="@+id/action_share"
-        android:title="@string/action_share"
-        android:orderInCategory="100"
         android:icon="@drawable/ic_menu_share"
+        android:orderInCategory="120"
+        android:title="@string/action_share"
+        app:iconTint="@color/text_primary"
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_select_all"
+        android:orderInCategory="200"
+        android:title="@string/action_select_all"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_clear_selection"
+        android:orderInCategory="210"
+        android:title="@string/action_clear_selection"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_about"
+        android:orderInCategory="300"
         android:title="@string/action_about"
-        android:orderInCategory="100"
         app:showAsAction="never" />
 
 </menu>

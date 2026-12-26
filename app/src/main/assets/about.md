@@ -1,59 +1,48 @@
 About Open Note Scanner
 =======================
 
-**© 20XX [Claudemir Todo Bom](http://todobom.com)**
+**© 2016–2025 [Claudemir Todo Bom](http://todobom.com) & Contributors**
 
-This application provides a quick way to scan and store hand written notes and arts, and also shopping receipts and other documents. It also supports automatic capture of images on a [pre-formatted page](https://github.com/ctodobom/OpenNoteScanner/raw/master/Page%20Templates/A4%20with%202%20pages.pdf).
+Community-enhanced build based on the open-source **Open Note Scanner** project ([allgood/OpenNoteScanner](https://github.com/allgood/OpenNoteScanner)).
 
+This application provides a fast, offline way to scan and organize handwritten notes, drawings, shopping receipts and paper documents with automatic edge detection, perspective correction, color/B&W enhancement and multi-page PDF export. It also supports automatic capture on [pre-formatted page templates](https://github.com/allgood/OpenNoteScanner/raw/master/Page%20Templates/A4%20with%202%20pages.pdf).
 
-License
--------
+License & Corresponding Source
+------------------------------
 
-This application is made available through the [GNU General Public License version 3](http://www.gnu.org/licenses/gpl.txt). Source code is [available on GitHub](http://github.com/ctodobom/OpenNoteScanner).
+This application is licensed under the [GNU General Public License version 3 (GPL-3.0)](https://www.gnu.org/licenses/gpl-3.0.txt).
 
-Donations
----------
+* **Upstream Repository**: [allgood/OpenNoteScanner](https://github.com/allgood/OpenNoteScanner)
+* **Modified Corresponding Source**: [zh1414319052-lgtm/open-note-scanner-haoke](https://github.com/zh1414319052-lgtm/open-note-scanner-haoke) (complete machine-readable corresponding source remains publicly available for at least 3 years after final distribution)
+* **Haoke Tools Page**: [haoke.org/software/7f200f67614f861a](https://www.haoke.org/software/7f200f67614f861a)
 
-Making Android applications is not my main job, I made this application out of curiosity and because there are dozens of apps with similar objectives but none of them is open source.
+Community Enhancements
+----------------------
 
-If you think that this application or any of my contributions is worth some money and you are willing to pay for it, please feel free to make any donation through Paypal, Bitcoin or Dogecoin.
+* Swiss Porcelain & Pine UI redesign across all screens, dialogs, menus, and matching adaptive launcher icon with DayNight themes
+* Bundled OpenCV 4 engine (no external OpenCV Manager APK required)
+* Manual 4-corner perspective adjustment with 2.2× magnifier loupe and multi-photo gallery import
+* 5 offline document filters including Shadow-Free illumination normalization, Soft Grayscale, Crisp B&W, Vivid Color, and post-save re-editing
+* Dual-side ID Card A4 collage with custom diagonal anti-theft watermarks
+* Advanced PDF export with drag-and-drop page reordering, A4/Letter/Original layout, 3 compression presets, and offline dual-layer searchable OCR PDF
+* 100% offline Chinese + English OCR text extraction (Copy / Share / Export TXT) powered by Tesseract4Android & `tessdata_fast` (Apache-2.0)
+* Multi-page continuous batch scanning, local document folder grouping, privacy mosaic/blackout redaction & free crop
+* Built-in Ed25519-verified Haoke update checker (metadata only; zero document uploads or telemetry)
+* Modern Android Scoped Storage (MediaStore) and bilingual Simplified Chinese / English UI following primary system language
 
-[Donate through Paypal](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=X6XHVCPMRQEL4)
+Donations (Upstream Author)
+---------------------------
 
-**ATTENTION:** Link to cryptocoins works only if you have the app for that coin installed!
+Making Android applications is not the original author's main job. If you find Open Note Scanner useful, you may optionally support Claudemir Todo Bom via [PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=X6XHVCPMRQEL4) or Bitcoin (`bitcoin:1H5tqKZoWdqkR54PGe9w67EzBnLXHBFmt9`).
 
-[Donate through Bitcoin](bitcoin:1H5tqKZoWdqkR54PGe9w67EzBnLXHBFmt9)
+Third-Party Libraries
+---------------------
 
-[Donate through Dogecoin](dogecoin:DFBaP724XR3rfs9wFahBd353yFkgkqatvd)
-
-
-Third party parts and requirements
-----------------------------------
-
-Binary builds include code from these external projects:
-
-* [OpenCV Library for Android](http://www.opencv.org)
-* [MarkdownView from Feras Alnatsheh](https://github.com/falnatsheh/MarkdownView)
-* [TouchImageView from Mike Ortiz](https://github.com/MikeOrtiz/TouchImageView)
-* [Drag Select Recycler View](https://github.com/afollestad/drag-select-recyclerview)
-* [Android Universal Image Loader from Sergey Tarasevich](https://github.com/nostra13/Android-Universal-Image-Loader)
-
-Thanks
-------
-
-### Contributors
-
-As an open source application, contribution are always welcome.
-
-Most translations contributions are listed on [CONTRIBUTORS.md file](https://github.com/ctodobom/OpenNoteScanner/blob/master/CONTRIBUTORS.md) and code contributors are listed on [the Changelog file](https://github.com/ctodobom/OpenNoteScanner/blob/master/CHANGELOG.md) and [the commits history](https://github.com/ctodobom/OpenNoteScanner/commits).
-
-Other people helped submitting [Issue Reports](https://github.com/ctodobom/OpenNoteScanner/issues) and giving info through the [Telegram Group](https://t.me/OpenNoteScanner). Their help is appreciated as well.
-
-### External code
-
-This application wouldn't be possible without the great material produced by the community. I would like to give special thanks to the authors of essencial parts I've got on the internet and used in the code:
-
-* [Android-er / GridView code sample](http://android-er.blogspot.com.br/2012/07/gridview-loading-photos-from-sd-card.html)
-* [Android Hive / Full Screen Image pager](http://www.androidhive.info/2013/09/android-fullscreen-image-slider-with-swipe-and-pinch-zoom-gestures/)
-* [Adrian Rosebrock from pyimagesearch.com for the excellent tutorial on how to handle the images](http://www.pyimagesearch.com/2014/09/01/build-kick-ass-mobile-document-scanner-just-5-minutes/)
-* [Gabriele Mariotti / On how to implement sections in the RecyclerView](https://gist.github.com/gabrielemariotti/e81e126227f8a4bb339c)
+* [OpenCV for Android](https://opencv.org/) (Apache-2.0)
+* [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) & [tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (Apache-2.0)
+* [iText 7](https://itextpdf.com/) (AGPL-3.0)
+* [ZXing](https://github.com/zxing/zxing) (Apache-2.0)
+* [Coil](https://github.com/coil-kt/coil) (Apache-2.0)
+* [Markwon](https://github.com/noties/Markwon) (Apache-2.0)
+* [TouchImageView](https://github.com/MikeOrtiz/TouchImageView) (MIT)
+* [AndroidX & Material Components](https://developer.android.com/jetpack) (Apache-2.0)

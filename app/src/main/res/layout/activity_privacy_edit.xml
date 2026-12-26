@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/privacyRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/viewer_background"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/swissToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/viewer_background"
+        app:contentInsetStartWithNavigation="0dp"
+        app:navigationIcon="@drawable/ic_arrow_back_24dp"
+        app:navigationIconTint="#FFFFFF"
+        app:popupTheme="@style/SwissPopupOverlay"
+        app:title="@string/title_activity_privacy_edit"
+        app:titleTextAppearance="@style/SwissViewerToolbarTitleText" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.todobom.opennotescanner.views.RedactOverlayView
+            android:id="@+id/redactOverlayView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <FrameLayout
+            android:id="@+id/privacyProgressOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#66000000"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:indeterminate="true" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/privacyBottomDock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_swiss_bottom_dock"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/privacyToolChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="6dp"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipToolMosaic"
+                    style="@style/SwissChoiceChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/privacy_tool_mosaic" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipToolBlackout"
+                    style="@style/SwissChoiceChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/privacy_tool_blackout" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipToolCrop"
+                    style="@style/SwissChoiceChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/privacy_tool_crop" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipToolWatermark"
+                    style="@style/SwissChoiceChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/privacy_tool_watermark" />
+            </com.google.android.material.chip.ChipGroup>
+        </HorizontalScrollView>
+
+        <LinearLayout
+            android:id="@+id/privacyBrushPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:text="@string/privacy_brush_size"
+                android:textColor="@color/text_secondary"
+                android:textSize="12.5sp" />
+
+            <SeekBar
+                android:id="@+id/privacyBrushSizeSeek"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="30"
+                android:progressTint="@color/swiss_pine"
+                android:thumbTint="@color/swiss_pine" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/privacyWatermarkPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/privacyWatermarkInput"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_swiss_input"
+                    android:hint="@string/watermark_hint"
+                    android:inputType="text"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_muted"
+                    android:textSize="13.5sp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/privacyWatermarkPreset"
+                    style="@style/SwissChoiceChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:checkable="false"
+                    android:text="@string/watermark_preset_chip" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="68dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/watermark_opacity"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12.5sp" />
+
+                <SeekBar
+                    android:id="@+id/privacyWatermarkAlphaSeek"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:progress="28"
+                    android:progressTint="@color/swiss_pine"
+                    android:thumbTint="@color/swiss_pine" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/privacyUndoBtn"
+                style="@style/SwissOutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:text="@string/privacy_undo" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/privacyResetBtn"
+                style="@style/SwissOutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginEnd="8dp"
+                android:text="@string/privacy_reset" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/privacySaveBtn"
+                style="@style/SwissPrimaryButton"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/review_save_scan" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

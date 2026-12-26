@@ -1,156 +1,91 @@
-OpenNoteScanner
-===============
-## Table of Contents
-- [Overview](#overview)
-- [Features](#features)
-- [Screenshots](#screenshots)
-- [Requirements](#requirements)
-- [How to Install](#how-to-install)
-- [Usage](#usage)
-- [Building from Source](#building-from-source)
-- [Contributing](#contributing)
-- [History](#history)
-- [Roadmap](#roadmap)
-- [Donations](#donations)
-- [Acknowledgements](#acknowledgements)
-- [License](#license)
+# 开放文档扫描器（Open Note Scanner — 浩科优化版）
 
-Overview
------
-[![Build Status](https://travis-ci.org/ctodobom/OpenNoteScanner.svg)](https://travis-ci.org/ctodobom/OpenNoteScanner)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-1B6B50.svg)](GPLv3.TXT)
+[![Version](https://img.shields.io/badge/Release-v1.0.36--haoke.3-1B6B50.svg)](https://www.haoke.org/software/7f200f67614f861a)
 
-OpenNoteScanner is an open-source application that provides a way to scan handwritten notes and printed documents using your mobile device.
+> 本仓库为免费开源离线文档扫描应用 **Open Note Scanner** 的社区体验优化版对应修改源码，基于上游项目 [allgood/OpenNoteScanner](https://github.com/allgood/OpenNoteScanner)（原作者 © 2016–2025 [Claudemir Todo Bom](http://todobom.com) 及社区贡献者，基线 `15c17882` / `1.0.36`）依据 **GNU GPL-3.0** 协议进行二次优化与开源分发，**非上游官方发布**。
 
-### Features
+- **正式版公开下载入口（浩科工具站）**：https://www.haoke.org/software/7f200f67614f861a
+- **上游原项目仓库**：https://github.com/allgood/OpenNoteScanner
+- **开源许可证**：[GNU General Public License v3.0 (GPL-3.0)](GPLv3.TXT)
 
-* Automatic edge detection of documents on contrasting surfaces.
-* Perspective correction to a 90-degree top-down view.
-* Support for a [printed special page template](https://github.com/ctodobom/OpenNoteScanner/raw/master/Page%20Templates/A4%20with%202%20pages.pdf) with a QR code for instant scanning.
-* Ability to launch from other applications requesting images.
-* Organize scanned documents in a local gallery.
-* Export scans as a PDF or share as an image.
+---
 
-### Screenshots
+## 中文说明
 
-[![screenshot1](http://i.imgur.com/1MDisD3m.jpg)](http://imgur.com/a/ypytF/embed#0)
-[![screenshot1](http://i.imgur.com/ksvmOlym.png)](http://imgur.com/a/ypytF/embed#3)
-[![screenshot1](http://i.imgur.com/Ayy8GGgm.jpg)](http://imgur.com/a/ypytF/embed#1)
-[![screenshot1](http://i.imgur.com/tzMLas3m.jpg)](http://imgur.com/a/ypytF/embed#2)
+### 当前正式版信息（v1.0.36-haoke.3 / versionCode 39）
 
-Requirements
-------------
+| 项目 | 详情 |
+| --- | --- |
+| 应用名称 | 开放文档扫描器 / Open Note Scanner（严格按系统首选第一语言切换） |
+| 包名（Application ID） | `com.todobom.opennotescanner` |
+| 系统要求 | Android 5.0+（`minSdk 21`, `targetSdk 35`），含 `arm64-v8a` / `armeabi-v7a` / `x86_64` 原生库 |
+| 正式安装包大小 | `66,478,521` 字节（`63.40 MB`） |
+| 正式安装包 SHA-256 | `421fcc184aaed3e0ab27805d870cfd27e8bad6031e6908678d64ac946f7abd81` |
+| 签名证书 SHA-256 | `2634cbd6f8e2b791b666fef1cde457f95662387ea292320c69f9a56dfc33dc01` |
 
-- Due to the version of OpenCV that is used, this project requires Android 5.0 (lollipop) or newer to run.
+### 相对上游（1.0.36）的主要改进
 
-- In order to capture and manipulate images, Open Note Scanner depends on having the OpenCV Manager application installed.
-    - If not installed, Open Note Scanner will ask to download it from https://github.com/ctodobom/OpenCV-3.1.0-Android or from the Google Play Store.
+1. **全新「瑞士极简纸艺（Swiss Porcelain & Pine）」全量界面与同风格图标**
+   - 浅雾白纸感 + 松林墨绿全套浅深双色主题（DayNight），覆盖首页取景、扫描图库、全屏预览、四角审校、隐私涂抹、证件拼 A4、设置页、全部弹窗与溢出菜单；
+   - 硬件合成抗锯齿 `22dp` 圆角取景裁切与 3×3 构图微网格，支持自定义同风格 Android 自适应图标（前景/背景/Android 13+ 单色主题层）；
+   - 手动模式一按快门直入四角透视微调审校页，并内置可响应系统“减少动态效果”的弹簧快门与闪白反馈。
+2. **离线扫描与文档增强引擎**
+   - 内置 OpenCV 4.12 原生库，彻底免安装已失效的外部 OpenCV Manager；
+   - 拍后手动拖拽四角透视校正（附 2.2× 局部放大镜）与相册多图批量导入转扫描件；
+   - 5 档纯离线文档滤镜：智能去阴影、柔和灰度、高清黑白、彩色增艳、原图，支持事后亮度/对比度无损再编辑。
+3. **实用离线文档工具集**
+   - **纯离线中英文 OCR 文字提取**：内置 Apache-2.0 协议的 Tesseract4Android 与 `tessdata_fast`（`chi_sim` + `eng`），支持一键复制、分享与导出 TXT；
+   - **高级多页 PDF 导出**：支持页面拖拽/上下调序、A4/原图/Letter 排版、高清/标准/紧凑三档压缩及**双层可搜索 OCR PDF**；
+   - **证件正反拼 A4**：本地按标准比例拼版到单页 A4，内置自定义斜纹防盗文字水印；
+   - **隐私保护与归档管理**：多页连续批扫、本地文档文件夹分组管理、预览页 90° 旋转、马赛克/黑条涂抹、自由裁剪及 Android 10–16 分区存储（MediaStore）适配。
+4. **隐私边界与浩科签名版本更新提醒**
+   - 所有拍照、增强、OCR、证件排版与 PDF 生成均 100% 本地离线完成，不上传任何文档，不启用遥测/广告/旧远程弹窗；
+   - 内置遵循 Android v1 协议的 Ed25519 签名更新客户端（固定公钥 `haoke-updates-000ef7a45a5a58d5`，仅向前台稳态首页与「设置 / 关于 → 检查浩科版更新」发出只读元数据请求）。
 
+### 验证摘要与已知限制
 
-How to Install
---------------
+- **自动测试与 Lint**：JVM 单元测试 9/9 通过（覆盖文件命名/分组/滤波逻辑与 Ed25519 验签/降级防篡改/单版本提醒状态机）；`:app:lintFdroidRelease` 针对受支持代码与中英资源已消除全部 `NewApi`、`UseAppTint` 与 `MissingTranslation` 错误。
+- **物理真机实测（Redmi K30 Pro / Android 12 / 1080×2400）**：完成正式签名包冷启动（`778–938 ms`）、一键快门入四角审校、图库与分组芯片、不透明溢出菜单、纯离线中英文 OCR 识别（实测成功提取 269 字符）、真实 PDF 导出（实测落盘 `109,948 B` 有效 PDF）、隐私涂抹、滤镜再编辑、证件拼 A4、设置与关于弹窗、手动更新检查、浅深双色主题及 Release 流畅度采样（`Janky frames 2.63%–4.44%`，P50 `5–8 ms`，P90 `13–14 ms`，0 崩溃）。
+- **已知边界**：实机未对物理纸张边缘自动触发拍照进行现场摆拍测试，且未覆盖 Android 5–7 真机实测（已通过 API 级别守卫与 Lint 核验）。
 
-Open Note Scanner is available for simplified installation from [Google Play Store](https://play.google.com/store/apps/details?id=com.todobom.opennotescanner), from [Amazon App Store](http://www.amazon.com/Claudemir-Todo-Bom-Open-Scanner/dp/B01EUAU924) and also from [F-Droid Android Open Source Repository](https://f-droid.org/repository/browse/?fdid=com.todobom.opennotescanner).
+---
 
-[<img alt="Get it on Google Play" height="60" src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png" />](https://play.google.com/store/apps/details?id=com.todobom.opennotescanner&utm_source=global_co&utm_medium=prtnr&utm_content=Mar2515&utm_campaign=PartBadge&pcampaignid=MKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1)
-[<img src="https://f-droid.org/badge/get-it-on.png"
-    alt="Get it on F-Droid"
-    height="60"/>](https://f-droid.org/repository/browse/?fdid=com.todobom.opennotescanner)
+## English Overview
 
-**Disclaimer:** Google Play version is ad-supported.
+### Current Formal Release (`v1.0.36-haoke.3` / `versionCode 39`)
 
-Binary APK file is available directly from the [releases section](https://github.com/ctodobom/OpenNoteScanner/releases) on GitHub.
+- **Public Download Page (Haoke Tools)**: https://www.haoke.org/software/7f200f67614f861a
+- **Application ID**: `com.todobom.opennotescanner`
+- **Minimum / Target SDK**: Android 5.0 (`minSdk 21`) / Android 15 (`targetSdk 35`)
+- **Signed APK Size**: `66,478,521` bytes (`63.40 MB`)
+- **Signed APK SHA-256**: `421fcc184aaed3e0ab27805d870cfd27e8bad6031e6908678d64ac946f7abd81`
+- **Signing Certificate SHA-256**: `2634cbd6f8e2b791b666fef1cde457f95662387ea292320c69f9a56dfc33dc01`
 
-Usage
------
-For detailed usage instructions, please refer to the [FAQ](FAQ.md).
+### Key Changes Over Upstream `1.0.36`
 
-Building from Source
--------------------------
+- **Swiss Porcelain & Pine UI Redesign**: Full light/dark DayNight theme refresh across camera home, gallery, fullscreen viewer, 4-corner review, privacy editor, ID Card A4 collage, settings, menus, dialogs, and matching adaptive launcher icon.
+- **Bundled OpenCV 4.12 & Offline Enhancement**: Eliminates external OpenCV Manager dependency; adds manual 4-corner perspective adjustment with 2.2× loupe, multi-photo gallery import, 5 offline document filters (Shadow-Free, Soft Grayscale, Crisp B&W, Vivid Color, Original), and post-save re-editing.
+- **100% Offline OCR, Advanced PDF & Privacy Tools**: Bundled Tesseract4Android + `tessdata_fast` (`chi_sim` + `eng`) offline text extraction; multi-page PDF export with page reordering, A4/Original/Letter layout, 3 compression presets, and searchable dual-layer OCR PDF; dual-side ID Card A4 collage with anti-theft watermarks; mosaic/blackout redaction, free crop, batch scanning, folder grouping, and Scoped Storage (MediaStore) support.
+- **Bilingual Primary-Language Switching & Signed Update Checker**: Strictly follows the first preferred system language (`zh*` → Simplified Chinese, others → English); integrates an Ed25519-verified Haoke update checker (metadata-only GET, zero document uploads or telemetry).
 
-### Android Studio
+---
 
-1. Import the project from GitHub using File -> New -> Project from Version Control -> GitHub, enter the URL https://github.com/ctodobom/OpenNoteScanner.git
-2. Choose the base directory (usually AndroidStudioProjects, but you can change it to your preference).
-3. Build the project.
+## 从源码构建 / Building from Source
 
-### Command Line
+需要 **JDK 17+**（实测使用 JDK 21）与 **Android SDK（API 35）**：
 
-Go to your base folder and import it using ```git```:
-
-```
-$ git clone https://github.com/ctodobom/OpenNoteScanner.git
-```
-
-This should import the Open Note Scanner repository in OpenNoteScanner folder
-
-You need to point the environment variable ```ANDROID_HOME``` to your Android SDK folder and run ```gradle``` to build the project:
-
-```
-$ cd OpenNoteScanner
-$ export ANDROID_HOME=~/android-sdk-linux
-$ ./gradlew assembleRelease
+```bash
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew :app:testFdroidReleaseUnitTest :app:assembleFdroidRelease
 ```
 
-Contributing
--------------------------
-Contributions are always welcome! If you're new to open-source, please check our [Contributing Guidelines](https://github.com/ctodobom/OpenNoteScanner/blob/master/CONTRIBUTING.md) and [Setup Guidelines](https://github.com/ctodobom/OpenNoteScanner/blob/master/SETUP_GUIDELINES.md). Feel free to fork the project and submit pull requests.
+生成的未签名 Release 包位于 `app/build/outputs/apk/fdroid/release/`，随后使用 `zipalign` 与您自己的密钥库经 `apksigner` 签名即可安装。本仓库不包含任何签名私钥或凭据。
 
-History
--------
+---
 
-I started this app while on a brazilian holiday (that is, an "extended weekend") based on the fact that I was unable to find any open source application that does this job. I was mainly inspired by the RocketBook Wave closed source application.
+## 许可证与第三方组件 / License & Third-Party Notices
 
-I really do not know if I will extend the application more, but I have written some objectives below on how to make it better.
-
-Roadmap
--------
-
-* Enhance the image gallery of scanned documents.
-* Register a share action in order to obtain documents already pictured through standard camera apps.
-* Implement an automatic action based on the RocketBook Wave marking of the page.
-
-Donations
----------
-
-My job is on enterprise servers administration and some development consulting. I do collect money from my customers. I am well paid for that.
-
-For being part of open source projects and documenting my work here I really do not charge anything. I am trying to avoid any type of ads also.
-
-If you think that any information you obtained here is worth of some money and are willing to pay for it, feel free to send any amount through PayPal or Bitcoin.
-
-| Paypal | Bitcoin |
-| ------ | ------- |
-| [![](https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=X6XHVCPMRQEL4) |  <center> [![](http://api.qrserver.com/v1/create-qr-code/?color=000000&bgcolor=FFFFFF&data=bitcoin%3A1H5tqKZoWdqkR54PGe9w67EzBnLXHBFmt9&qzone=1&margin=0&size=200x200&ecc=L)](bitcoin:1H5tqKZoWdqkR54PGe9w67EzBnLXHBFmt9)<br />[1H5tqKZoWdqkR54PGe9w67EzBnLXHBFmt9](bitcoin:1H5tqKZoWdqkR54PGe9w67EzBnLXHBFmt9)</center> |
-
-In order to fund the development of Open Note Scanner, since version 1.0.36 when downloaded from Google Play Store the app will show ads on some screens and will also allow for donation through Google Play in-app purchase. There is no difference on the features available from Google Play version and F-Droid releases.
-
-Acknowledgements
-------
-
-### Contributors
-
-As an open source application, contributions are always welcome.
-
-Most translation contributions are listed in the [CONTRIBUTORS.md](https://github.com/ctodobom/OpenNoteScanner/blob/master/CONTRIBUTORS.md) file and code contributors are listed on [the Changelog file](https://github.com/ctodobom/OpenNoteScanner/blob/master/CHANGELOG.md) and the [commits history](https://github.com/ctodobom/OpenNoteScanner/commits)
-
-We also thank those who have submitted [Issue Reports](https://github.com/ctodobom/OpenNoteScanner/issues) and provided feedback through the [Telegram Group](https://t.me/OpenNoteScanner).
-
-### External code
-
-This application wouldn't be possible without the great material produced by the community. Special thanks to the authors of these essential components:
-
-* [Android-er / GridView code sample](http://android-er.blogspot.com.br/2012/07/gridview-loading-photos-from-sd-card.html)
-* [Android Hive / Full Screen Image pager](http://www.androidhive.info/2013/09/android-fullscreen-image-slider-with-swipe-and-pinch-zoom-gestures/)
-* [Adrian Rosebrock from pyimagesearch.com for the excellent tutorial on how to handle the images](http://www.pyimagesearch.com/2014/09/01/build-kick-ass-mobile-document-scanner-just-5-minutes/)
-* [Gabriele Mariotti / On how to implement sections in the RecyclerView](https://gist.github.com/gabrielemariotti/e81e126227f8a4bb339c)
-
-
-License
--------
-
-Copyright 2016 - Claudemir Todo Bom
-
-This software is licensed under the GPL version 3, which can be found in the file GPLv3.TXT in this repository and
-online at http://www.gnu.org/licenses/gpl.txt.
-
-Some parts of this software use code from other developers. References to the original authors and specific licenses can be found in the individual source files.
+- 主项目遵循 **[GNU General Public License v3.0 (GPL-3.0)](GPLv3.TXT)**，保留原作者 Claudemir Todo Bom 与上游社区完整版权声明（见 [LICENSE.txt](LICENSE.txt)）。
+- 第三方主要组件：OpenCV for Android (Apache-2.0)、Tesseract4Android & `tessdata_fast` (Apache-2.0)、iText 7 (AGPL-3.0)、ZXing (Apache-2.0)、Coil (Apache-2.0)、Markwon (Apache-2.0)、TouchImageView (MIT)、AndroidX & Material Components (Apache-2.0)。
+- 本软件按“原样”（AS IS）提供，不附带任何明示或默示担保。

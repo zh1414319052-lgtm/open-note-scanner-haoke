@@ -1,170 +1,361 @@
 package com.todobom.opennotescanner
 
-import android.app.AlertDialog
-import android.content.DialogInterface
+import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.util.Log
+import android.provider.MediaStore
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
+import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.viewpager.widget.ViewPager
-import androidx.viewpager.widget.ViewPager.OnPageChangeListener
-import com.nostra13.universalimageloader.core.ImageLoader
-import com.nostra13.universalimageloader.core.ImageLoaderConfiguration
-import com.nostra13.universalimageloader.core.assist.ImageSize
+import coil.imageLoader
+import coil.memory.MemoryCache
 import com.todobom.opennotescanner.helpers.AboutFragment
-import com.todobom.opennotescanner.helpers.Utils
-import com.todobom.opennotescanner.helpers.Utils.Companion.maxTextureSize
-import com.todobom.opennotescanner.helpers.Utils.Companion.removeImageFromGallery
+import com.todobom.opennotescanner.helpers.DeleteOutcome
+import com.todobom.opennotescanner.helpers.RotateOutcome
+import com.todobom.opennotescanner.helpers.ScanItem
+import com.todobom.opennotescanner.helpers.StorageHelper
+import com.todobom.opennotescanner.views.OcrResultDialogFragment
+import com.todobom.opennotescanner.views.PdfExportDialogFragment
 import com.todobom.opennotescanner.views.TagEditorFragment
-import java.io.File
+import java.util.concurrent.Executors
 
-class FullScreenViewActivity : AppCompatActivity() {
-    private lateinit var utils: Utils
+class FullScreenViewActivity : BaseLocaleActivity() {
+
     private lateinit var mAdapter: FullScreenImageAdapter
     private lateinit var mViewPager: ViewPager
-    private lateinit var deleteConfirmBuilder: AlertDialog.Builder
-    private lateinit var mImageLoader: ImageLoader
-    private lateinit var mTargetSize: ImageSize
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var progressDialog: AlertDialog? = null
+    private var pendingRotateUri: Uri? = null
+    private var initialPosition = 0
+    private var filterGroup: String? = null
 
-    private var mMaxTexture = 0
+    private val deletePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            reloadScansAsync(mViewPager.currentItem)
+        }
+    }
+
+    private val writePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val uri = pendingRotateUri
+        pendingRotateUri = null
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            performRotateAsync(uri)
+        }
+    }
+
+    private val editImageLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            imageLoader.memoryCache?.clear()
+            reloadScansAsync(mViewPager.currentItem)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applySwissSystemBars(forceDarkBars = true, navBarColorRes = R.color.viewer_background)
         setContentView(R.layout.activity_fullscreen_view)
-        mViewPager = findViewById<View>(R.id.pager) as ViewPager
-        val actionBar = supportActionBar!!
-        actionBar.setDisplayShowHomeEnabled(true)
-        actionBar.setTitle(null)
-        actionBar.setDisplayHomeAsUpEnabled(true)
-        actionBar.setHomeAsUpIndicator(R.drawable.ic_arrow_back_24dp)
-        utils = Utils(applicationContext)
-        val i = intent
-        val position = i.getIntExtra("position", 0)
+        setupSwissToolbar(getString(R.string.title_activity_full_image))
 
-        // initialize Universal Image Loader
-        val config = ImageLoaderConfiguration.Builder(this).build()
-        mImageLoader = ImageLoader.getInstance()
-        mImageLoader.init(config)
-        mMaxTexture = maxTextureSize
-        Log.d("FullScreenViewActivity", "gl resolution: $mMaxTexture")
-        mTargetSize = ImageSize(mMaxTexture, mMaxTexture)
-        mAdapter = loadAdapter()
+        val root = findViewById<View>(R.id.fullscreenRoot)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
-        // displaying selected image first
-        mViewPager.currentItem = position
-        mViewPager.addOnPageChangeListener(object : OnPageChangeListener {
-            override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
-                Log.d("fullview", "scrolled position $position offset $positionOffset")
-                Log.d("fullview", "pager " + mViewPager.currentItem)
+        findViewById<View>(R.id.viewerActionOcr).setOnClickListener {
+            currentItemOrNull()?.let {
+                OcrResultDialogFragment.newInstance(it.uri)
+                    .show(supportFragmentManager, "ocr_result_dialog")
             }
+        }
+        findViewById<View>(R.id.viewerActionFilter).setOnClickListener {
+            currentItemOrNull()?.let {
+                val intent = Intent(this, ScanReviewActivity::class.java).apply {
+                    putExtra(ScanReviewActivity.EXTRA_MODE, ScanReviewActivity.MODE_FILTER_REEDIT)
+                    putExtra(ScanReviewActivity.EXTRA_EDIT_URI, it.uri)
+                }
+                editImageLauncher.launch(intent)
+            }
+        }
+        findViewById<View>(R.id.viewerActionPrivacy).setOnClickListener {
+            currentItemOrNull()?.let {
+                val intent = Intent(this, PrivacyEditActivity::class.java).apply {
+                    putExtra(PrivacyEditActivity.EXTRA_IMAGE_URI, it.uri)
+                }
+                editImageLauncher.launch(intent)
+            }
+        }
+        findViewById<View>(R.id.viewerActionPdf).setOnClickListener {
+            currentItemOrNull()?.let {
+                PdfExportDialogFragment.newInstance(arrayListOf(it.uri), it.displayName.substringBeforeLast('.'))
+                    .show(supportFragmentManager, "pdf_export_dialog")
+            }
+        }
+        findViewById<View>(R.id.viewerActionShare).setOnClickListener {
+            shareImage()
+        }
 
+        mViewPager = findViewById(R.id.pager)
+        initialPosition = intent.getIntExtra("position", 0)
+        filterGroup = if (intent.hasExtra(EXTRA_FILTER_GROUP)) {
+            intent.getStringExtra(EXTRA_FILTER_GROUP)
+        } else {
+            null
+        }
+        mAdapter = FullScreenImageAdapter(this, ArrayList())
+        mViewPager.adapter = mAdapter
+
+        mViewPager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
             override fun onPageSelected(position: Int) {
-                Log.d("fullview", "selected")
-                Log.d("fullview", "item" + mViewPager.currentItem)
-            }
-
-            override fun onPageScrollStateChanged(state: Int) {
-                Log.d("fullview", "state changed")
+                updateTitle()
             }
         })
-        deleteConfirmBuilder = AlertDialog.Builder(this)
-        deleteConfirmBuilder.setTitle(getString(R.string.confirm_title))
-        deleteConfirmBuilder.setMessage(getString(R.string.confirm_delete_text))
-        deleteConfirmBuilder.setPositiveButton(getString(R.string.answer_yes)) { dialog: DialogInterface, which: Int ->
-            deleteImage()
-            dialog.dismiss()
-        }
-        deleteConfirmBuilder.setNegativeButton(getString(R.string.answer_no)) { dialog: DialogInterface, which: Int -> dialog.dismiss() }
+
+        reloadScansAsync(initialPosition)
     }
 
-    private fun loadAdapter(): FullScreenImageAdapter {
-        mViewPager.adapter = null
-        val adapter = FullScreenImageAdapter(this@FullScreenViewActivity, utils.filePaths)
-        adapter.setImageLoader(mImageLoader)
-        adapter.setMaxTexture(mMaxTexture, mTargetSize)
-        mViewPager.adapter = adapter
+    override fun onDestroy() {
+        super.onDestroy()
+        progressDialog?.dismiss()
+        progressDialog = null
+        ioExecutor.shutdown()
+    }
 
-        return adapter
+    private fun reloadScansAsync(desiredPosition: Int) {
+        ioExecutor.execute {
+            val items = StorageHelper.queryScannedImages(applicationContext, filterGroup)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (items.isEmpty()) {
+                    finish()
+                    return@runOnUiThread
+                }
+                mAdapter = FullScreenImageAdapter(this, items)
+                mViewPager.adapter = mAdapter
+                val clamped = desiredPosition.coerceIn(0, items.size - 1)
+                mViewPager.setCurrentItem(clamped, false)
+                updateTitle()
+            }
+        }
+    }
+
+    private fun currentItemOrNull(): ScanItem? {
+        if (mAdapter.count == 0) return null
+        val idx = mViewPager.currentItem.coerceIn(0, mAdapter.count - 1)
+        return mAdapter.getItem(idx)
+    }
+
+    private fun updateTitle() {
+        val count = mAdapter.count
+        supportActionBar?.title = if (count > 0) {
+            getString(R.string.page_position_format, mViewPager.currentItem + 1, count)
+        } else {
+            getString(R.string.title_activity_full_image)
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        // Inflate the menu; this adds items to the action bar if it is present.
         menuInflater.inflate(R.menu.menu_imagepager, menu)
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        // Handle action bar item clicks here. The action bar will
-        // automatically handle clicks on the Home/Up button, so long
-        // as you specify a parent activity in AndroidManifest.xml.
-        val id = item.itemId
-        when (id) {
-            android.R.id.home -> finish()
+        return when (item.itemId) {
+            android.R.id.home -> {
+                finish()
+                true
+            }
+            R.id.action_ocr -> {
+                currentItemOrNull()?.let {
+                    OcrResultDialogFragment.newInstance(it.uri)
+                        .show(supportFragmentManager, "ocr_result_dialog")
+                }
+                true
+            }
+            R.id.action_filter_reedit -> {
+                currentItemOrNull()?.let {
+                    val intent = Intent(this, ScanReviewActivity::class.java).apply {
+                        putExtra(ScanReviewActivity.EXTRA_MODE, ScanReviewActivity.MODE_FILTER_REEDIT)
+                        putExtra(ScanReviewActivity.EXTRA_EDIT_URI, it.uri)
+                    }
+                    editImageLauncher.launch(intent)
+                }
+                true
+            }
+            R.id.action_privacy_edit -> {
+                currentItemOrNull()?.let {
+                    val intent = Intent(this, PrivacyEditActivity::class.java).apply {
+                        putExtra(PrivacyEditActivity.EXTRA_IMAGE_URI, it.uri)
+                    }
+                    editImageLauncher.launch(intent)
+                }
+                true
+            }
+            R.id.action_rotate -> {
+                currentItemOrNull()?.let { performRotateAsync(it.uri) }
+                true
+            }
             R.id.action_tag -> {
                 tagImage()
-                return true
+                true
+            }
+            R.id.action_pdfexport -> {
+                currentItemOrNull()?.let {
+                    PdfExportDialogFragment.newInstance(arrayListOf(it.uri), it.displayName.substringBeforeLast('.'))
+                        .show(supportFragmentManager, "pdf_export_dialog")
+                }
+                true
             }
             R.id.action_share -> {
                 shareImage()
-                return true
+                true
             }
             R.id.action_delete -> {
-                deleteConfirmBuilder.create().show()
-                return true
+                confirmDeleteCurrent()
+                true
             }
             R.id.action_about -> {
-                val fm = supportFragmentManager
-                val aboutDialog = AboutFragment()
-                aboutDialog.show(fm, "about_view")
+                AboutFragment().show(supportFragmentManager, "about_view")
+                true
             }
-            else -> {
+            else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    private fun performRotateAsync(uri: Uri) {
+        val currentIndex = mViewPager.currentItem
+        val currentScan = currentItemOrNull()
+        showProgressDialog(getString(R.string.image_rotate_in_progress))
+
+        ioExecutor.execute {
+            val outcome = StorageHelper.rotateImageClockwise90(applicationContext, uri)
+            runOnUiThread {
+                dismissProgressDialog()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when (outcome) {
+                    is RotateOutcome.Rotated -> {
+                        currentScan?.let {
+                            val key = "${it.uri}_${it.dateModifiedSeconds}_${it.sizeBytes}"
+                            imageLoader.memoryCache?.remove(MemoryCache.Key(key))
+                        }
+                        imageLoader.memoryCache?.clear()
+                        Toast.makeText(this, R.string.image_rotate_success, Toast.LENGTH_SHORT).show()
+                        reloadScansAsync(currentIndex)
+                    }
+                    is RotateOutcome.NeedsWritePermission -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            pendingRotateUri = outcome.uri
+                            val pi = MediaStore.createWriteRequest(contentResolver, listOf(outcome.uri))
+                            writePermissionLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                        } else {
+                            Toast.makeText(this, R.string.image_rotate_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    is RotateOutcome.Failed -> {
+                        Toast.makeText(this, R.string.image_rotate_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
-        return super.onOptionsItemSelected(item)
     }
 
     private fun tagImage() {
-        val item = mViewPager.currentItem
-        val filePath = mAdapter.getPath(item)
-        if (filePath.endsWith(".png")) {
-            val builder = AlertDialog.Builder(this)
-            builder.setTitle(R.string.format_not_supported)
-            builder.setMessage(R.string.format_not_supported_message)
-            builder.setPositiveButton(android.R.string.ok) { dialog: DialogInterface, which: Int -> dialog.dismiss() }
-            val alerta = builder.create()
-            alerta.show()
+        val current = currentItemOrNull() ?: return
+        if (StorageHelper.isPngUri(this, current.uri)) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.format_not_supported)
+                .setMessage(R.string.format_not_supported_message)
+                .setPositiveButton(R.string.ok, null)
+                .show()
             return
         }
-        val fm = supportFragmentManager
-        val tagEditorDialog = TagEditorFragment()
-        tagEditorDialog.setFilePath(filePath)
-        tagEditorDialog.setRunOnDetach { }
-        tagEditorDialog.show(fm, "tageditor_view")
+        TagEditorFragment.newInstance(current.uri).show(supportFragmentManager, "tageditor_view")
     }
 
-    private fun deleteImage() {
-        val item = mViewPager.currentItem
-        val filePath = mAdapter.getPath(item)
-        val photoFile = File(filePath)
-        photoFile.delete()
-        removeImageFromGallery(filePath, this)
-        loadAdapter()
-        if (0 == mAdapter.count) finish()
-        mViewPager.currentItem = item
+    private fun confirmDeleteCurrent() {
+        if (currentItemOrNull() == null) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.confirm_title)
+            .setMessage(R.string.confirm_delete_text)
+            .setPositiveButton(R.string.answer_yes) { dialog, _ ->
+                dialog.dismiss()
+                deleteCurrentAsync()
+            }
+            .setNegativeButton(R.string.answer_no, null)
+            .show()
     }
 
-    fun shareImage() {
-        val pager = mViewPager
-        val item = pager.currentItem
-        val shareIntent = Intent(Intent.ACTION_SEND)
-        shareIntent.type = "image/jpg"
-        val uri = FileProvider.getUriForFile(applicationContext, "$packageName.fileprovider", File(mAdapter.getPath(item)))
-        shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
-        Log.d("Fullscreen", "uri $uri")
+    private fun deleteCurrentAsync() {
+        val current = currentItemOrNull() ?: return
+        val keepIndex = mViewPager.currentItem
+        ioExecutor.execute {
+            val outcome = StorageHelper.deleteImage(applicationContext, current.uri)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when (outcome) {
+                    is DeleteOutcome.Deleted -> reloadScansAsync(keepIndex)
+                    is DeleteOutcome.NeedsPermission -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val pi = MediaStore.createDeleteRequest(contentResolver, listOf(outcome.uri))
+                            deletePermissionLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                        } else {
+                            Toast.makeText(this, R.string.delete_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    is DeleteOutcome.Failed -> {
+                        Toast.makeText(this, R.string.delete_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun shareImage() {
+        val current = currentItemOrNull() ?: return
+        val shareUri = StorageHelper.toShareableUri(this, current.uri)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = StorageHelper.getMimeType(this@FullScreenViewActivity, current.uri)
+            putExtra(Intent.EXTRA_STREAM, shareUri)
+            clipData = ClipData.newRawUri("scan", shareUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         startActivity(Intent.createChooser(shareIntent, getString(R.string.share_snackbar)))
+    }
+
+    private fun showProgressDialog(message: String) {
+        dismissProgressDialog()
+        progressDialog = AlertDialog.Builder(this)
+            .setMessage(message)
+            .setCancelable(false)
+            .create()
+        progressDialog?.show()
+    }
+
+    private fun dismissProgressDialog() {
+        progressDialog?.dismiss()
+        progressDialog = null
+    }
+
+    companion object {
+        const val EXTRA_FILTER_GROUP = "extra_filter_group"
     }
 }

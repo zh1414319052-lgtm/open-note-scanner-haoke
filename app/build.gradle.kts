@@ -1,38 +1,74 @@
 plugins {
     id("com.android.application")
-    kotlin("android")
+    id("org.jetbrains.kotlin.android")
 }
 
 android {
-    compileSdk = 33
-    buildToolsVersion = "33.0.0"
+    compileSdk = 35
     namespace = "com.todobom.opennotescanner"
+
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
+
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
+        jvmTarget = "17"
     }
+
     defaultConfig {
         applicationId = "com.todobom.opennotescanner"
         minSdk = 21
-        targetSdk = 31
-        versionCode = 36
-        versionName = "1.0.36"
-    }
-    buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        targetSdk = 35
+        versionCode = 39
+        versionName = "1.0.36-haoke.3"
+
+        resourceConfigurations += listOf(
+            "en",
+            "zh",
+            "zh-rCN",
+            "zh-rTW",
+            "zh-rHK",
+            "zh-rMO",
+            "zh-rSG",
+            "b+zh+Hans",
+            "b+zh+Hant"
+        )
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
+
+    buildTypes {
+        getByName("debug") {
+            isMinifyEnabled = false
+        }
+        create("qa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            matchingFallbacks += listOf("debug")
+        }
+        getByName("release") {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
     flavorDimensions += "version"
     productFlavors {
         create("fdroid") {
             dimension = "version"
             applicationIdSuffix = ""
-            versionNameSuffix = "-fdroid"
+            versionNameSuffix = ""
         }
         create("gplay") {
             dimension = "version"
@@ -40,33 +76,52 @@ android {
             versionNameSuffix = "-gplay"
         }
     }
+
     lint {
         abortOnError = false
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt"
+            )
+        }
+        jniLibs {
+            pickFirsts += setOf("lib/**/libc++_shared.so")
+        }
     }
 }
 
 dependencies {
     implementation(fileTree(mapOf("include" to listOf("*.jar"), "dir" to "libs")))
 
-    implementation("androidx.core:core-ktx:1.9.0")
-    implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.10")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.preference:preference-ktx:1.2.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("com.google.android.material:material:1.12.0")
 
-    implementation("androidx.exifinterface:exifinterface:1.3.6")
-    testImplementation("junit:junit:4.13.2")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("androidx.fragment:fragment-ktx:1.5.5")
-    implementation("com.google.android.material:material:1.8.0")
-    implementation("com.google.zxing:core:3.5.1")
-    implementation("com.github.ctodobom:OpenCV-3.1.0-Android:9e00ee4218ca0c9e60a905c9f09bf499f9dc5115")
-    implementation("us.feras.mdv:markdownview:1.1.0")
-    implementation("com.github.ctodobom:drag-select-recyclerview:0.3.4.ctodobom.sections")
-    implementation("com.github.allgood:Android-Universal-Image-Loader:717a00c")
-    implementation("com.github.ctodobom:FabToolbar:3c5f0e0ff1b6d5089e20b7da7157a604075ae943")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("org.opencv:opencv:4.12.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    implementation("io.noties.markwon:core:4.6.2")
+    implementation("io.coil-kt:coil:2.7.0")
+    implementation("com.github.MikeOrtiz:TouchImageView:3.7.1")
     implementation("com.github.matomo-org:matomo-sdk-android:4.1.4")
-    implementation("com.github.MikeOrtiz:TouchImageView:3.3")
 
-    val itextpdf_version = "7.2.5"
-    implementation("com.itextpdf:kernel:$itextpdf_version")
-    implementation("com.itextpdf:layout:$itextpdf_version")
-    implementation("com.itextpdf:io:$itextpdf_version")
+    val itextpdfVersion = "7.2.5"
+    implementation("com.itextpdf:kernel:$itextpdfVersion")
+    implementation("com.itextpdf:layout:$itextpdfVersion")
+    implementation("com.itextpdf:io:$itextpdfVersion")
+    implementation("com.itextpdf:font-asian:$itextpdfVersion")
+
+    testImplementation("junit:junit:4.13.2")
 }

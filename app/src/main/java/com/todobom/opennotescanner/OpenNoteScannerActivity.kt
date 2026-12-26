@@ -1,369 +1,818 @@
 package com.todobom.opennotescanner
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.AlertDialog
-import android.content.Context
-import android.content.DialogInterface
+import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
-import android.graphics.Point
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.ImageFormat
 import android.graphics.Rect
-import android.hardware.*
-import android.hardware.Camera.*
+import android.graphics.Typeface
+import android.hardware.Camera
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioManager
-import android.media.MediaPlayer
+import android.media.MediaActionSound
 import android.net.Uri
-import android.os.*
-import android.preference.PreferenceManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
-import android.view.*
+import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.RelativeLayout
+import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
-import androidx.exifinterface.media.ExifInterface
-import com.github.fafaldo.fabtoolbar.widget.FABToolbarLayout
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.navigation.NavigationView
-import com.todobom.opennotescanner.helpers.*
-import com.todobom.opennotescanner.helpers.ScanTopicDialogFragment.SetTopicDialogListener
+import androidx.core.content.IntentCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.preference.PreferenceManager
+import coil.load
+import com.todobom.opennotescanner.helpers.AnimationRunnable
+import com.todobom.opennotescanner.helpers.DocumentEnhanceEngine
+import com.todobom.opennotescanner.helpers.OpenNoteMessage
+import com.todobom.opennotescanner.helpers.PreviewFrame
+import com.todobom.opennotescanner.helpers.ScanFilterMode
+import com.todobom.opennotescanner.helpers.ScanTopicDialogFragment
+import com.todobom.opennotescanner.helpers.ScannedDocument
+import com.todobom.opennotescanner.helpers.StorageHelper
+import com.todobom.opennotescanner.helpers.Utils
+import com.todobom.opennotescanner.updates.HaokeUpdateController
 import com.todobom.opennotescanner.views.HUDCanvasView
-import org.matomo.sdk.Tracker
-import org.matomo.sdk.extra.TrackHelper
-import org.opencv.android.BaseLoaderCallback
-import org.opencv.android.OpenCVLoader
+import com.todobom.opennotescanner.views.PdfExportDialogFragment
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.MatOfByte
+import org.opencv.core.MatOfInt
 import org.opencv.core.Size
 import org.opencv.imgcodecs.Imgcodecs
 import org.opencv.imgproc.Imgproc
-import java.io.*
-import java.text.SimpleDateFormat
-import java.util.*
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
-/**
- * An example full-screen activity that shows and hides the system UI (i.e.
- * status bar and navigation/system bar) with user interaction.
- */
-class OpenNoteScannerActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelectedListener,
-        SurfaceHolder.Callback, PictureCallback, PreviewCallback, SetTopicDialogListener, SensorEventListener {
+@Suppress("DEPRECATION")
+class OpenNoteScannerActivity : BaseLocaleActivity(),
+    SurfaceHolder.Callback,
+    Camera.PictureCallback,
+    Camera.PreviewCallback,
+    ScanTopicDialogFragment.SetTopicDialogListener,
+    SensorEventListener {
+
     var mDocumentAspectRatio: Double = 0.0
-    private val mHideHandler = Handler()
-    private lateinit var mContentView: View
-    private val mHidePart2Runnable = Runnable { // Delayed removal of status and navigation bar
-
-        // Note that some of these constants are new as of API 16 (Jelly Bean)
-        // and API 19 (KitKat). It is safe to use them, as they are inlined
-        // at compile-time and do nothing on earlier devices.
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)
-    }
-    private lateinit var mControlsView: View
-    private val mShowPart2Runnable = Runnable { // Delayed display of UI elements
-        val actionBar = actionBar
-        actionBar?.show()
-        mControlsView.visibility = View.VISIBLE
-    }
-    private var mVisible = false
-    private val mHideRunnable = Runnable { hide() }
-    private var _shootMP: MediaPlayer? = null
-    private var safeToTakePicture = false
-    private lateinit var scanDocButton: Button
-    private lateinit var mImageThread: HandlerThread
-    private lateinit var mImageProcessor: ImageProcessor
-    private var mSurfaceHolder: SurfaceHolder? = null
-    private var mCamera: Camera? = null
-    private lateinit var mThis: OpenNoteScannerActivity
-    private var mFocused = false
     var hUD: HUDCanvasView? = null
         private set
-    private lateinit var mWaitSpinner: View
-    private lateinit var mFabToolbar: FABToolbarLayout
-    private var mBugRotate = false
-    private lateinit var mSharedPref: SharedPreferences
-    private val mDateFormat = SimpleDateFormat("yyyy:MM:dd HH:mm:ss")
-    private var scanTopic: String? = null
-    private var mat: Mat? = null
-    private lateinit var tracker: Tracker
 
+    private lateinit var scannerRoot: View
+    private lateinit var viewfinderContainer: FrameLayout
+    private lateinit var mSurfaceView: SurfaceView
+    private lateinit var mWaitSpinner: View
+    private lateinit var captureFlashOverlay: View
+    private lateinit var shutterOuterRing: View
+    private lateinit var scanDocButton: ImageButton
+    private lateinit var topControlsContainer: View
+    private lateinit var bottomDockContainer: View
+
+    private lateinit var flashModeButton: ImageButton
+    private lateinit var galleryButton: View
+    private lateinit var galleryCountText: TextView
+    private lateinit var settingsButton: ImageButton
+
+    private lateinit var modeStatusBadge: View
+    private lateinit var statusDotView: View
+    private lateinit var modeStatusText: TextView
+    private lateinit var modeSingleTab: TextView
+    private lateinit var modeBatchTab: TextView
+    private lateinit var footerStatusHint: TextView
+
+    private lateinit var filterPills: Map<ScanFilterMode, TextView>
+
+    private lateinit var cameraPermissionPanel: View
+    private lateinit var permissionGrantButton: Button
+    private lateinit var permissionSettingsButton: Button
+
+    private lateinit var importGalleryButton: View
+    private lateinit var idCardModeButton: View
+    private lateinit var batchDockPill: View
+    private lateinit var batchThumbView: ImageView
+    private lateinit var batchCountText: TextView
+
+    private lateinit var mSharedPref: SharedPreferences
     private lateinit var sensorManager: SensorManager
+
+    private var mImageThread: HandlerThread? = null
+    private var mImageProcessor: ImageProcessor? = null
+    private var mSurfaceHolder: SurfaceHolder? = null
+    private var mCamera: Camera? = null
+    private var mediaActionSound: MediaActionSound? = null
+    private val helperExecutor = Executors.newSingleThreadExecutor()
+
+    private var cachedPreviewWidth = 0
+    private var cachedPreviewHeight = 0
+
+    @Volatile
+    private var mFocused = false
+
+    @Volatile
+    private var safeToTakePicture = false
+
+    @Volatile
+    private var imageProcessorBusy = true
+
+    @Volatile
+    private var attemptToFocus = false
+
+    @Volatile
+    private var scanClicked = false
+
+    @Volatile
+    private var colorMode = true
+
+    @Volatile
+    private var filterMode = true
+
+    @Volatile
+    private var autoMode = false
+
+    @Volatile
+    private var batchMode = false
+
+    @Volatile
+    private var documentDetected = false
+
+    @Volatile
+    private var currentFilterMode: ScanFilterMode = ScanFilterMode.SHADOW_FREE
+
+    private var mFlashMode = false
+    private var mBugRotate = false
+    private var openCvInitialized = false
+    private var permissionsAskedOnce = false
+    private var pendingPictureBytes: ByteArray? = null
+    private var scanTopic: String? = null
+    private val batchCapturedUris = ArrayList<Uri>()
+    private val focusInProgress = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     lateinit var accelerometerReading: FloatArray
     lateinit var magnetometerReading: FloatArray
 
-    fun setImageProcessorBusy(imageProcessorBusy: Boolean) {
-        this.imageProcessorBusy = imageProcessorBusy
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val cameraGranted = results[Manifest.permission.CAMERA] == true || hasCameraPermission()
+        if (cameraGranted) {
+            cameraPermissionPanel.visibility = View.GONE
+            startCameraSurfaceIfReady()
+        } else {
+            showPermissionOverlay()
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Toast.makeText(this, R.string.storage_permission_needed, Toast.LENGTH_LONG).show()
+        }
     }
 
-    fun setAttemptToFocus(attemptToFocus: Boolean) {
-        this.attemptToFocus = attemptToFocus
+    private val importImagesLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNullOrEmpty()) return@registerForActivityResult
+        val intent = Intent(this, ScanReviewActivity::class.java).apply {
+            putExtra(ScanReviewActivity.EXTRA_MODE, ScanReviewActivity.MODE_IMPORT_MULTI)
+            putParcelableArrayListExtra(ScanReviewActivity.EXTRA_INPUT_URIS, ArrayList(uris))
+            putExtra(ScanReviewActivity.EXTRA_DEFAULT_FILTER, currentFilterMode.prefValue)
+        }
+        reviewActivityLauncher.launch(intent)
     }
 
-    private var imageProcessorBusy = true
-    private var attemptToFocus = false
+    private val reviewActivityLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val saved = result.data?.let {
+                IntentCompat.getParcelableArrayListExtra(it, ScanReviewActivity.EXTRA_SAVED_URIS, Uri::class.java)
+            }
+            if (!saved.isNullOrEmpty() && batchMode) {
+                batchCapturedUris.addAll(saved)
+                updateBatchDockUi()
+            }
+            refreshGalleryCountAsync()
+        }
+    }
+
+    fun isColorMode(): Boolean = colorMode
+    fun isFilterMode(): Boolean = filterMode
+    fun getCurrentFilterMode(): ScanFilterMode = currentFilterMode
+
+    fun setImageProcessorBusy(busy: Boolean) {
+        this.imageProcessorBusy = busy
+    }
+
+    fun setAttemptToFocus(attempt: Boolean) {
+        this.attemptToFocus = attempt
+    }
+
+    fun onDocumentDetectionStateChanged(detected: Boolean) {
+        if (documentDetected == detected) return
+        documentDetected = detected
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                updateStatusVisuals()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applySwissSystemBars(forceDarkBars = false, navBarColorRes = R.color.swiss_bg)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        accelerometerReading = FloatArray(3);
-        magnetometerReading = FloatArray(3);
-
-        mThis = this
+        accelerometerReading = FloatArray(3)
+        magnetometerReading = FloatArray(3)
         mSharedPref = PreferenceManager.getDefaultSharedPreferences(this)
-        if (mSharedPref.getBoolean("isFirstRun", true) && !mSharedPref.getBoolean("usage_stats", false)) {
-            statsOptInDialog()
-        }
-        tracker = (application as OpenNoteScannerApplication).tracker
-        TrackHelper.track().screen("/OpenNoteScannerActivity").title("Main Screen").with(tracker)
+        currentFilterMode = ScanFilterMode.fromPrefValue(
+            mSharedPref.getString("default_filter_mode", ScanFilterMode.SHADOW_FREE.prefValue)
+        )
+        autoMode = mSharedPref.getBoolean("scanner_auto_mode", false)
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+
         setContentView(R.layout.activity_open_note_scanner)
-        mVisible = true
-        mControlsView = findViewById(R.id.fullscreen_content_controls)
-        mContentView = findViewById(R.id.surfaceView)
+
+        scannerRoot = findViewById(R.id.scannerRoot)
+        viewfinderContainer = findViewById(R.id.viewfinderContainer)
+        mSurfaceView = findViewById(R.id.surfaceView)
         hUD = findViewById(R.id.hud)
         mWaitSpinner = findViewById(R.id.wait_spinner)
+        captureFlashOverlay = findViewById(R.id.captureFlashOverlay)
+        shutterOuterRing = findViewById(R.id.shutterOuterRing)
+        scanDocButton = findViewById(R.id.scanDocButton)
+        topControlsContainer = findViewById(R.id.topControlsContainer)
+        bottomDockContainer = findViewById(R.id.bottomDockContainer)
 
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        flashModeButton = findViewById(R.id.flashModeButton)
+        galleryButton = findViewById(R.id.galleryButton)
+        galleryCountText = findViewById(R.id.galleryCountText)
+        settingsButton = findViewById(R.id.settingsButton)
 
-        // Set up the user interaction to manually show or hide the system UI.
-        mContentView.setOnClickListener { toggle() }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val display = windowManager.defaultDisplay
-        val size = Point()
-        display.getRealSize(size)
-        scanDocButton = findViewById<Button>(R.id.scanDocButton)
-        scanDocButton.setOnClickListener { v: View ->
-            if (scanClicked) {
+        modeStatusBadge = findViewById(R.id.modeStatusBadge)
+        statusDotView = findViewById(R.id.statusDotView)
+        modeStatusText = findViewById(R.id.modeStatusText)
+        modeSingleTab = findViewById(R.id.modeSingleTab)
+        modeBatchTab = findViewById(R.id.modeBatchTab)
+        footerStatusHint = findViewById(R.id.footerStatusHint)
+
+        filterPills = linkedMapOf(
+            ScanFilterMode.SHADOW_FREE to findViewById(R.id.filterPillShadowFree),
+            ScanFilterMode.GRAYSCALE to findViewById(R.id.filterPillGrayscale),
+            ScanFilterMode.BW_DOCUMENT to findViewById(R.id.filterPillBw),
+            ScanFilterMode.COLOR_VIVID to findViewById(R.id.filterPillVivid),
+            ScanFilterMode.ORIGINAL to findViewById(R.id.filterPillOriginal)
+        )
+
+        cameraPermissionPanel = findViewById(R.id.cameraPermissionPanel)
+        permissionGrantButton = findViewById(R.id.permissionGrantButton)
+        permissionSettingsButton = findViewById(R.id.permissionSettingsButton)
+
+        importGalleryButton = findViewById(R.id.importGalleryButton)
+        idCardModeButton = findViewById(R.id.idCardModeButton)
+        batchDockPill = findViewById(R.id.batchDockPill)
+        batchThumbView = findViewById(R.id.batchThumbView)
+        batchCountText = findViewById(R.id.batchCountText)
+
+        applyWindowInsets()
+        setupControls()
+    }
+
+    private fun applyWindowInsets() {
+        val baseTopPad = (6 * resources.displayMetrics.density).toInt()
+        val baseBottomPad = (10 * resources.displayMetrics.density).toInt()
+
+        ViewCompat.setOnApplyWindowInsetsListener(scannerRoot) { _, insets ->
+            val sysBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            topControlsContainer.setPadding(
+                topControlsContainer.paddingLeft,
+                sysBars.top + baseTopPad,
+                topControlsContainer.paddingRight,
+                topControlsContainer.paddingBottom
+            )
+            bottomDockContainer.setPadding(
+                bottomDockContainer.paddingLeft,
+                bottomDockContainer.paddingTop,
+                bottomDockContainer.paddingRight,
+                sysBars.bottom + baseBottomPad
+            )
+            insets
+        }
+    }
+
+    private fun setupControls() {
+        mSurfaceView.setOnClickListener { triggerTapAutoFocus() }
+
+        // Tap status pill or footer hint to toggle Auto / Manual capture
+        val toggleAuto = View.OnClickListener {
+            autoMode = !autoMode
+            mSharedPref.edit().putBoolean("scanner_auto_mode", autoMode).apply()
+            updateStatusVisuals()
+            Toast.makeText(
+                applicationContext,
+                if (autoMode) R.string.autoMode else R.string.manualMode,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        modeStatusBadge.setOnClickListener(toggleAuto)
+        footerStatusHint.setOnClickListener(toggleAuto)
+
+        // Single / Batch Segmented Mode Switcher
+        modeSingleTab.setOnClickListener {
+            if (batchMode) {
+                batchMode = false
+                updateModeSegmentVisuals()
+                updateBatchDockUi()
+                Toast.makeText(applicationContext, R.string.batch_mode_off, Toast.LENGTH_SHORT).show()
+            }
+        }
+        modeBatchTab.setOnClickListener {
+            if (!batchMode) {
+                batchMode = true
+                updateModeSegmentVisuals()
+                updateBatchDockUi()
+                Toast.makeText(applicationContext, R.string.batch_mode_on, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // Direct 5-Mode Swiss Filter Pills
+        for ((mode, pillView) in filterPills) {
+            pillView.setOnClickListener {
+                if (currentFilterMode != mode) {
+                    currentFilterMode = mode
+                    filterMode = mode != ScanFilterMode.ORIGINAL
+                    colorMode = mode == ScanFilterMode.COLOR_VIVID || mode == ScanFilterMode.SHADOW_FREE
+                    saveAndBroadcastFilterMode()
+                }
+            }
+        }
+
+        // Tactile Spring Shutter Button
+        scanDocButton.setOnClickListener {
+            animateShutterTap()
+            val directManualReview = !autoMode && !batchMode &&
+                mSharedPref.getBoolean("review_after_capture", true)
+            if (directManualReview || scanClicked || documentDetected) {
+                fireCaptureFlash()
                 requestPicture()
-                scanDocButton.backgroundTintList = null
                 waitSpinnerVisible()
             } else {
                 scanClicked = true
-                Toast.makeText(applicationContext, R.string.scanningToast, Toast.LENGTH_LONG).show()
-                v.backgroundTintList = ColorStateList.valueOf(0x7F60FF60)
+                Toast.makeText(applicationContext, R.string.scanningToast, Toast.LENGTH_SHORT).show()
+                updateStatusVisuals()
             }
         }
-        val colorModeButton = findViewById<ImageView>(R.id.colorModeButton)
-        colorModeButton.setOnClickListener { v: View ->
-            colorMode = !colorMode
-            (v as ImageView).setColorFilter(if (colorMode) -0x1 else -0x5f0f60)
-            sendImageProcessorMessage("colorMode", colorMode)
-            Toast.makeText(applicationContext, if (colorMode) R.string.colorMode else R.string.bwMode, Toast.LENGTH_SHORT).show()
+
+        importGalleryButton.setOnClickListener {
+            importImagesLauncher.launch(arrayOf("image/*"))
         }
-        val filterModeButton = findViewById<ImageView>(R.id.filterModeButton)
-        filterModeButton.setOnClickListener { v: View ->
-            filterMode = !filterMode
-            (v as ImageView).setColorFilter(if (filterMode) -0x1 else -0x5f0f60)
-            sendImageProcessorMessage("filterMode", filterMode)
-            Toast.makeText(applicationContext, if (filterMode) R.string.filterModeOn else R.string.filterModeOff, Toast.LENGTH_SHORT).show()
+
+        idCardModeButton.setOnClickListener {
+            startActivity(Intent(this, IdCardActivity::class.java))
         }
-        val flashModeButton = findViewById<ImageView>(R.id.flashModeButton)
-        flashModeButton.setOnClickListener { v: View ->
-            mFlashMode = setFlash(!mFlashMode)
-            (v as ImageView).setColorFilter(if (mFlashMode) -0x1 else -0x5f0f60)
+
+        batchDockPill.setOnClickListener {
+            showBatchSummaryDialog()
         }
-        val autoModeButton = findViewById<ImageView>(R.id.autoModeButton)
-        autoModeButton.setOnClickListener { v: View ->
-            autoMode = !autoMode
-            (v as ImageView).setColorFilter(if (autoMode) -0x1 else -0x5f0f60)
-            Toast.makeText(applicationContext, if (autoMode) R.string.autoMode else R.string.manualMode, Toast.LENGTH_SHORT).show()
+
+        flashModeButton.setOnClickListener {
+            val desired = !mFlashMode
+            val applied = setFlash(desired)
+            if (desired && !applied) {
+                Toast.makeText(applicationContext, R.string.flash_unavailable, Toast.LENGTH_SHORT).show()
+            } else {
+                mFlashMode = applied
+                updateTopBarVisuals()
+                Toast.makeText(
+                    applicationContext,
+                    if (mFlashMode) R.string.flash_on else R.string.flash_off,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
-        val settingsButton = findViewById<ImageView>(R.id.settingsButton)
-        settingsButton.setOnClickListener { v: View ->
-            val intent = Intent(v.context, SettingsActivity::class.java)
+
+        settingsButton.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+
+        galleryButton.setOnClickListener {
+            startActivity(Intent(this, GalleryGridActivity::class.java))
+        }
+
+        permissionGrantButton.setOnClickListener {
+            requestRequiredPermissions()
+        }
+        permissionSettingsButton.setOnClickListener {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)
+            )
             startActivity(intent)
         }
-        val galleryButton = findViewById<FloatingActionButton>(R.id.galleryButton)
-        galleryButton.setOnClickListener { v: View ->
-            val intent = Intent(v.context, GalleryGridActivity::class.java)
-            startActivity(intent)
+
+        updateAllHomeVisuals()
+        updateBatchDockUi()
+    }
+
+    private fun animateShutterTap() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) return
+        shutterOuterRing.animate().cancel()
+        shutterOuterRing.animate()
+            .scaleX(0.90f)
+            .scaleY(0.90f)
+            .setDuration(100L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                shutterOuterRing.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(180L)
+                    .setInterpolator(OvershootInterpolator(1.6f))
+                    .start()
+            }
+            .start()
+    }
+
+    private fun fireCaptureFlash() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) return
+        captureFlashOverlay.animate().cancel()
+        captureFlashOverlay.alpha = 0.78f
+        captureFlashOverlay.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun saveAndBroadcastFilterMode() {
+        mSharedPref.edit().putString("default_filter_mode", currentFilterMode.prefValue).apply()
+        sendImageProcessorMessage("filterPreset", currentFilterMode)
+        updateFilterPillVisuals()
+    }
+
+    private fun updateAllHomeVisuals() {
+        updateTopBarVisuals()
+        updateModeSegmentVisuals()
+        updateFilterPillVisuals()
+        updateStatusVisuals()
+    }
+
+    private fun updateTopBarVisuals() {
+        flashModeButton.setBackgroundResource(
+            if (mFlashMode) R.drawable.bg_swiss_top_btn_active else R.drawable.bg_swiss_top_btn
+        )
+        flashModeButton.imageTintList = ContextCompat.getColorStateList(
+            this,
+            if (mFlashMode) R.color.swiss_pine else R.color.text_primary
+        )
+    }
+
+    private fun updateModeSegmentVisuals() {
+        val activeColor = Color.WHITE
+        val inactiveColor = ContextCompat.getColor(this, R.color.text_secondary)
+        if (!batchMode) {
+            modeSingleTab.setBackgroundResource(R.drawable.bg_swiss_segment_active)
+            modeSingleTab.setTextColor(activeColor)
+            modeBatchTab.background = null
+            modeBatchTab.setTextColor(inactiveColor)
+        } else {
+            modeSingleTab.background = null
+            modeSingleTab.setTextColor(inactiveColor)
+            modeBatchTab.setBackgroundResource(R.drawable.bg_swiss_segment_active)
+            modeBatchTab.setTextColor(activeColor)
         }
-        mFabToolbar = findViewById(R.id.fabtoolbar)
-        val fabToolbarButton = findViewById<FloatingActionButton>(R.id.fabtoolbar_fab)
-        fabToolbarButton.setOnClickListener { mFabToolbar.show() }
-        findViewById<View>(R.id.hideToolbarButton).setOnClickListener { mFabToolbar.hide() }
+    }
+
+    private fun updateFilterPillVisuals() {
+        val selectedText = Color.WHITE
+        val unselectedText = ContextCompat.getColor(this, R.color.text_secondary)
+        for ((mode, pill) in filterPills) {
+            val selected = mode == currentFilterMode
+            pill.setBackgroundResource(
+                if (selected) R.drawable.bg_swiss_filter_selected else R.drawable.bg_swiss_filter_unselected
+            )
+            pill.setTextColor(if (selected) selectedText else unselectedText)
+            pill.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun updateStatusVisuals() {
+        statusDotView.alpha = if (documentDetected || autoMode) 1.0f else 0.45f
+        modeStatusText.text = when {
+            documentDetected && autoMode -> getString(R.string.home_status_locked_auto)
+            documentDetected -> getString(R.string.home_status_locked_manual)
+            autoMode -> getString(R.string.home_status_searching_auto)
+            else -> getString(R.string.home_status_searching_manual)
+        }
+        val folder = StorageHelper.normalizeFolderName(mSharedPref.getString("storage_folder", "OpenNoteScanner"))
+        footerStatusHint.text = if (autoMode) {
+            getString(R.string.home_footer_auto_on, folder)
+        } else {
+            getString(R.string.home_footer_auto_off, folder)
+        }
+    }
+
+    private fun updateBatchDockUi() {
+        if (batchCapturedUris.isNotEmpty()) {
+            batchDockPill.visibility = View.VISIBLE
+            batchCountText.text = getString(R.string.batch_count_done, batchCapturedUris.size)
+            batchThumbView.load(batchCapturedUris.last()) {
+                size(120, 120)
+            }
+        } else {
+            batchDockPill.visibility = View.GONE
+        }
+    }
+
+    private fun refreshGalleryCountAsync() {
+        helperExecutor.execute {
+            val count = runCatching { StorageHelper.queryScannedImages(applicationContext, null).size }
+                .getOrDefault(0)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    galleryCountText.text = count.toString()
+                }
+            }
+        }
+    }
+
+    private fun showBatchSummaryDialog() {
+        if (batchCapturedUris.isEmpty()) return
+        val actions = arrayOf(
+            getString(R.string.batch_action_export_pdf),
+            getString(R.string.batch_action_move_group),
+            getString(R.string.batch_action_open_gallery),
+            getString(R.string.batch_action_clear)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.batch_summary_title, batchCapturedUris.size))
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> {
+                        val copy = ArrayList(batchCapturedUris)
+                        PdfExportDialogFragment.newInstance(copy, null)
+                            .show(supportFragmentManager, "pdf_export_dialog")
+                    }
+                    1 -> promptMoveBatchToGroup()
+                    2 -> {
+                        batchCapturedUris.clear()
+                        updateBatchDockUi()
+                        startActivity(Intent(this, GalleryGridActivity::class.java))
+                    }
+                    3 -> {
+                        batchCapturedUris.clear()
+                        updateBatchDockUi()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun promptMoveBatchToGroup() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val container = FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0) }
+        val input = EditText(this).apply {
+            hint = getString(R.string.folder_name_hint)
+            setSingleLine(true)
+            setBackgroundResource(R.drawable.bg_swiss_input)
+            setPadding(pad * 3 / 4, pad / 2, pad * 3 / 4, pad / 2)
+        }
+        container.addView(input)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.folder_create_or_move_title)
+            .setView(container)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val groupName = StorageHelper.sanitizeGroupName(input.text?.toString())
+                if (groupName == null) {
+                    Toast.makeText(this, R.string.folder_name_invalid, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val targets = ArrayList(batchCapturedUris)
+                helperExecutor.execute {
+                    val moved = StorageHelper.moveImagesToGroup(applicationContext, targets, groupName)
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            getString(R.string.folder_moved_count, moved, groupName),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        batchCapturedUris.clear()
+                        updateBatchDockUi()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun hasCameraPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestRequiredPermissions() {
+        val needed = ArrayList<String>()
+        if (!hasCameraPermission()) {
+            needed.add(Manifest.permission.CAMERA)
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    private fun showPermissionOverlay() {
+        cameraPermissionPanel.visibility = View.VISIBLE
+        mSurfaceView.visibility = View.GONE
+    }
+
+    private fun startCameraSurfaceIfReady() {
+        if (!openCvInitialized || !hasCameraPermission()) return
+        cameraPermissionPanel.visibility = View.GONE
+        if (mSurfaceHolder == null) {
+            mSurfaceHolder = mSurfaceView.holder.also { holder ->
+                holder.addCallback(this)
+            }
+        }
+        mSurfaceView.visibility = View.VISIBLE
+        if (mCamera == null && mSurfaceHolder?.surface?.isValid == true) {
+            openAndConfigureCamera(mSurfaceHolder!!)
+            refreshCamera()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applySwissSystemBars(forceDarkBars = false, navBarColorRes = R.color.swiss_bg)
+        currentFilterMode = ScanFilterMode.fromPrefValue(
+            mSharedPref.getString("default_filter_mode", currentFilterMode.prefValue)
+        )
+        filterMode = currentFilterMode != ScanFilterMode.ORIGINAL
+        colorMode = currentFilterMode == ScanFilterMode.COLOR_VIVID || currentFilterMode == ScanFilterMode.SHADOW_FREE
+        updateAllHomeVisuals()
+        refreshGalleryCountAsync()
+
+        if (!openCvInitialized) {
+            openCvInitialized = DocumentEnhanceEngine.ensureOpenCvLoaded()
+            if (!openCvInitialized) {
+                Log.e(TAG, "Bundled OpenCV initialization failed")
+                Toast.makeText(this, R.string.opencv_init_failed, Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+
+        startWorkerThread()
+        registerSensors()
+
+        if (hasCameraPermission()) {
+            startCameraSurfaceIfReady()
+        } else {
+            showPermissionOverlay()
+            if (!permissionsAskedOnce) {
+                permissionsAskedOnce = true
+                requestRequiredPermissions()
+            }
+        }
+
+        // Quiet foreground check for Haoke signed updates on settled home screen
+        HaokeUpdateController.onForegroundHomeResumed(this) {
+            !isFinishing && !isDestroyed && cameraPermissionPanel.visibility != View.VISIBLE
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        HaokeUpdateController.onForegroundHomePaused()
+        sensorManager.unregisterListener(this)
+        releaseCamera()
+        stopWorkerThread()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        helperExecutor.shutdown()
+        mediaActionSound?.release()
+        mediaActionSound = null
+    }
+
+    private fun startWorkerThread() {
+        stopWorkerThread()
+        val thread = HandlerThread("OpenNoteScanner-Worker").apply { start() }
+        mImageThread = thread
+        mImageProcessor = ImageProcessor(thread.looper, this).also { proc ->
+            proc.setBugRotate(mSharedPref.getBoolean("bug_rotate", false))
+        }
+        setImageProcessorBusy(false)
+    }
+
+    private fun stopWorkerThread() {
+        setImageProcessorBusy(true)
+        mImageProcessor?.removeCallbacksAndMessages(null)
+        mImageProcessor = null
+        mImageThread?.quitSafely()
+        mImageThread = null
+    }
+
+    private fun registerSensors() {
+        sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also { acc ->
+            sensorManager.registerListener(this, acc, SensorManager.SENSOR_DELAY_NORMAL, SensorManager.SENSOR_DELAY_UI)
+        }
+        sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.also { mag ->
+            sensorManager.registerListener(this, mag, SensorManager.SENSOR_DELAY_NORMAL, SensorManager.SENSOR_DELAY_UI)
+        }
+    }
+
+    private fun releaseCamera() {
+        val camera = mCamera ?: return
+        mCamera = null
+        safeToTakePicture = false
+        try {
+            camera.setPreviewCallback(null)
+            camera.stopPreview()
+        } catch (_: Exception) {
+        }
+        try {
+            camera.release()
+        } catch (_: Exception) {
+        }
     }
 
     fun setFlash(stateFlash: Boolean): Boolean {
-        val pm = packageManager
         val camera = mCamera ?: return false
-
-        if (pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) {
-            val par = camera.parameters
-            par.flashMode = if (stateFlash) Camera.Parameters.FLASH_MODE_TORCH else Camera.Parameters.FLASH_MODE_OFF
-            camera.parameters = par
-            Log.d(TAG, "flash: " + if (stateFlash) "on" else "off")
-            return stateFlash
-        }
-        return false
-    }
-
-    private fun checkResumePermissions() {
-        if (ContextCompat.checkSelfPermission(this,
-                        Manifest.permission.CAMERA)
-                != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA),
-                    RESUME_PERMISSIONS_REQUEST_CAMERA)
-        } else {
-            enableCameraView()
+        return try {
+            val params = camera.parameters
+            val supported = params.supportedFlashModes ?: return false
+            val targetMode = if (stateFlash) Camera.Parameters.FLASH_MODE_TORCH else Camera.Parameters.FLASH_MODE_OFF
+            if (!supported.contains(targetMode)) return false
+            params.flashMode = targetMode
+            camera.parameters = params
+            stateFlash
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed setting flash mode", e)
+            false
         }
     }
 
-    private fun checkCreatePermissions() {
-        if (ContextCompat.checkSelfPermission(this,
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                    MY_PERMISSIONS_REQUEST_WRITE)
-        }
-    }
-
-    fun turnCameraOn() {
-        mSurfaceView = findViewById<SurfaceView>(R.id.surfaceView).also { surfaceView ->
-            mSurfaceHolder = surfaceView.holder.also { holder ->
-                holder.addCallback(this)
-                holder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS)
-            }
-            surfaceView.visibility = SurfaceView.VISIBLE
-        }
-    }
-
-    fun enableCameraView() {
-        if (mSurfaceView == null) {
-            turnCameraOn()
-        }
-    }
-
-    @SuppressLint("MissingSuperCall")
-    override fun onRequestPermissionsResult(requestCode: Int,
-                                            permissions: Array<String>, grantResults: IntArray) {
-        when (requestCode) {
-            CREATE_PERMISSIONS_REQUEST_CAMERA -> {
-
-                // If request is cancelled, the result arrays are empty.
-                if (grantResults.size > 0
-                        && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    turnCameraOn()
+    private fun triggerTapAutoFocus() {
+        val camera = mCamera ?: return
+        if (!safeToTakePicture || !focusInProgress.compareAndSet(false, true)) return
+        try {
+            val modes = camera.parameters.supportedFocusModes
+            if (modes != null && (modes.contains(Camera.Parameters.FOCUS_MODE_AUTO) ||
+                    modes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))
+            ) {
+                camera.cancelAutoFocus()
+                camera.autoFocus { success, _ ->
+                    mFocused = success || true
+                    focusInProgress.set(false)
+                    mainHandler.postDelayed({ setFocusParameters() }, 1500L)
                 }
+            } else {
+                focusInProgress.set(false)
             }
-            RESUME_PERMISSIONS_REQUEST_CAMERA -> {
-
-                // If request is cancelled, the result arrays are empty.
-                if (grantResults.size > 0
-                        && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    enableCameraView()
-                }
-            }
+        } catch (_: Exception) {
+            focusInProgress.set(false)
         }
-    }
-
-    override fun onPostCreate(savedInstanceState: Bundle?) {
-        super.onPostCreate(savedInstanceState)
-
-        // Trigger the initial hide() shortly after the activity has been
-        // created, to briefly hint to the user that UI controls
-        // are available.
-        delayedHide(100)
-    }
-
-    private fun toggle() {
-        if (mVisible) {
-            hide()
-        } else {
-            show()
-        }
-    }
-
-    private fun hide() {
-        // Hide UI first
-        val actionBar = actionBar
-        actionBar?.hide()
-        mControlsView.visibility = View.GONE
-        mVisible = false
-
-        // Schedule a runnable to remove the status and navigation bar after a delay
-        mHideHandler.removeCallbacks(mShowPart2Runnable)
-        mHideHandler.postDelayed(mHidePart2Runnable, UI_ANIMATION_DELAY.toLong())
-    }
-
-    @SuppressLint("InlinedApi")
-    private fun show() {
-        mVisible = true
-
-        // Schedule a runnable to display UI elements after a delay
-        mHideHandler.removeCallbacks(mHidePart2Runnable)
-        mHideHandler.postDelayed(mShowPart2Runnable, UI_ANIMATION_DELAY.toLong())
-    }
-
-    /**
-     * Schedules a call to hide() in [delay] milliseconds, canceling any
-     * previously scheduled calls.
-     */
-    private fun delayedHide(delayMillis: Int) {
-        mHideHandler.removeCallbacks(mHideRunnable)
-        mHideHandler.postDelayed(mHideRunnable, delayMillis.toLong())
-    }
-
-    private val mLoaderCallback: BaseLoaderCallback = object : BaseLoaderCallback(this) {
-        override fun onManagerConnected(status: Int) {
-            when (status) {
-                SUCCESS -> {
-                    checkResumePermissions()
-                }
-                else -> {
-                    Log.d(TAG, "opencvstatus: $status")
-                    super.onManagerConnected(status)
-                }
-            }
-        }
-    }
-
-    public override fun onResume() {
-        super.onResume()
-
-        sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also { accelerometer ->
-            sensorManager.registerListener(
-                    this,
-                    accelerometer,
-                    SensorManager.SENSOR_DELAY_NORMAL,
-                    SensorManager.SENSOR_DELAY_UI
-            )
-        }
-        sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.also { magneticField ->
-            sensorManager.registerListener(
-                    this,
-                    magneticField,
-                    SensorManager.SENSOR_DELAY_NORMAL,
-                    SensorManager.SENSOR_DELAY_UI
-            )
-        }
-
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)
-        Log.d(TAG, "resuming")
-        for (build in Build.SUPPORTED_ABIS) {
-            Log.d(TAG, "myBuild $build")
-        }
-        checkCreatePermissions()
-        CustomOpenCVLoader.initAsync(OpenCVLoader.OPENCV_VERSION_3_1_0, this, mLoaderCallback)
-        //TODO these should go in the variable's creation
-        mImageThread = HandlerThread("Worker Thread")
-        mImageThread.start()
-        mImageProcessor = ImageProcessor(mImageThread.looper, this)
-        setImageProcessorBusy(false)
     }
 
     fun waitSpinnerVisible() {
@@ -374,91 +823,55 @@ class OpenNoteScannerActivity : AppCompatActivity(), NavigationView.OnNavigation
         runOnUiThread { mWaitSpinner.visibility = View.GONE }
     }
 
-    private var mSurfaceView: SurfaceView? = null
-    private var scanClicked = false
-    private var colorMode = false
-    private var filterMode = true
-    private var autoMode = false
-    private var mFlashMode = false
-    public override fun onPause() {
-        super.onPause()
+    fun notifyImageSaveFailed() {
+        runOnUiThread {
+            Toast.makeText(applicationContext, R.string.image_save_failed, Toast.LENGTH_LONG).show()
+        }
     }
 
-    public override fun onDestroy() {
-        super.onDestroy()
-        // FIXME: check disableView()
+    private fun selectOptimalPreviewSize(supported: List<Camera.Size>, targetRatio: Float): Camera.Size? {
+        if (supported.isEmpty()) return null
+        val reasonable = supported.filter { max(it.width, it.height) <= 1920 }
+        val pool = if (reasonable.isNotEmpty()) reasonable else supported
 
-        // Don't receive any more updates from either sensor.
-        sensorManager.unregisterListener(this)
+        return pool.minWithOrNull(
+            compareBy<Camera.Size> {
+                val ratio = it.width.toFloat() / it.height.toFloat()
+                abs(ratio - targetRatio)
+            }.thenByDescending { it.width * it.height }
+        )
     }
 
-    val resolutionList: List<Camera.Size>
-        get() {
-            val camera = mCamera ?: return emptyList()
-            return camera.parameters.supportedPreviewSizes
-        }
-    val maxPreviewResolution: Camera.Size?
-        get() {
-            val camera = mCamera ?: return null
-
-            var maxWidth = 0
-            var curRes: Camera.Size? = null
-            camera.lock()
-            for (r in resolutionList) {
-                if (r.width > maxWidth) {
-                    Log.d(TAG, "supported preview resolution: " + r.width + "x" + r.height)
-                    maxWidth = r.width
-                    curRes = r
-                }
-            }
-            return curRes
-        }
-    val pictureResolutionList: List<Camera.Size>
-        get() {
-            val camera = mCamera ?: return emptyList()
-            return camera.parameters.supportedPictureSizes
-        }
-
-    fun getMaxPictureResolution(previewRatio: Float): Camera.Size? {
-        var maxPixels = 0
-        var ratioMaxPixels = 0
+    private fun getMaxPictureResolution(supported: List<Camera.Size>, previewRatio: Float): Camera.Size? {
+        var maxPixels = 0L
+        var ratioMaxPixels = 0L
         var currentMaxRes: Camera.Size? = null
         var ratioCurrentMaxRes: Camera.Size? = null
-        for (r in pictureResolutionList) {
-            val pictureRatio = r.width.toFloat() / r.height
-            Log.d(TAG, "supported picture resolution: " + r.width + "x" + r.height + " ratio: " + pictureRatio)
-            val resolutionPixels = r.width * r.height
-            if (resolutionPixels > ratioMaxPixels && pictureRatio == previewRatio) {
-                ratioMaxPixels = resolutionPixels
+
+        for (r in supported) {
+            val pictureRatio = r.width.toFloat() / r.height.toFloat()
+            val pixels = r.width.toLong() * r.height.toLong()
+            if (abs(pictureRatio - previewRatio) < 0.05f && pixels > ratioMaxPixels) {
+                ratioMaxPixels = pixels
                 ratioCurrentMaxRes = r
             }
-            if (resolutionPixels > maxPixels) {
-                maxPixels = resolutionPixels
+            if (pixels > maxPixels) {
+                maxPixels = pixels
                 currentMaxRes = r
             }
         }
         val matchAspect = mSharedPref.getBoolean("match_aspect", true)
-        if (ratioCurrentMaxRes != null && matchAspect) {
-            Log.d(TAG, "Max supported picture resolution with preview aspect ratio: "
-                    + ratioCurrentMaxRes.width + "x" + ratioCurrentMaxRes.height)
-            return ratioCurrentMaxRes
-        }
-        return currentMaxRes
+        return if (ratioCurrentMaxRes != null && matchAspect) ratioCurrentMaxRes else currentMaxRes
     }
 
     private fun findBestCamera(): Int {
         var cameraId = -1
-        //Search for the back facing camera
-        //get the number of cameras
-        val numberOfCameras = Camera.getNumberOfCameras()
-        //for every camera check
-        Log.i(TAG, "Number of available cameras: $numberOfCameras")
-        for (i in 0 until numberOfCameras) {
-            val info = CameraInfo()
+        val count = Camera.getNumberOfCameras()
+        for (i in 0 until count) {
+            val info = Camera.CameraInfo()
             Camera.getCameraInfo(i, info)
-            if (info.facing == CameraInfo.CAMERA_FACING_BACK) {
-                cameraId = i
-                break
+            if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
+                return i
             }
             cameraId = i
         }
@@ -467,190 +880,207 @@ class OpenNoteScannerActivity : AppCompatActivity(), NavigationView.OnNavigation
 
     fun setFocusParameters() {
         val camera = mCamera ?: return
-        val param: Camera.Parameters = camera.parameters
-        val pm = packageManager
-        if (pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_AUTOFOCUS)) {
+        try {
+            val param = camera.parameters
+            val supportedModes = param.supportedFocusModes
+            if (supportedModes != null && supportedModes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE)) {
+                param.focusMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
+            } else if (supportedModes != null && supportedModes.contains(Camera.Parameters.FOCUS_MODE_AUTO)) {
+                param.focusMode = Camera.Parameters.FOCUS_MODE_AUTO
+            } else {
+                mFocused = true
+                return
+            }
+
+            if (param.maxNumFocusAreas > 0) {
+                val targetFocusRect = Rect(-500, -500, 500, 500)
+                val focusList = arrayListOf(Camera.Area(targetFocusRect, 1000))
+                param.focusAreas = focusList
+                if (param.maxNumMeteringAreas > 0) {
+                    param.meteringAreas = focusList
+                }
+            }
+
             try {
                 camera.setAutoFocusMoveCallback { start, _ ->
                     mFocused = !start
-                    Log.d(TAG, "focusMoving: $mFocused")
                 }
-            } catch (e: Exception) {
-                Log.d(TAG, "failed setting AutoFocusMoveCallback")
+            } catch (_: Exception) {
             }
-            param.focusMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
-            val targetFocusRect = Rect(-500, -500, 500, 500)
-            val focusList: MutableList<Camera.Area> = ArrayList()
-            val focusArea = Camera.Area(targetFocusRect, 1000)
-            focusList.add(focusArea)
-            param.focusAreas = focusList
-            param.meteringAreas = focusList
             camera.parameters = param
-            Log.d(TAG, "enabling autofocus")
-        } else {
+        } catch (e: Exception) {
+            Log.d(TAG, "Unable to apply focus parameters: ${e.message}")
             mFocused = true
-            Log.d(TAG, "autofocus not available")
         }
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
+    private fun openAndConfigureCamera(holder: SurfaceHolder) {
+        if (mCamera != null) return
+        val cameraId = findBestCamera()
+        if (cameraId < 0) {
+            Toast.makeText(this, R.string.camera_open_failed, Toast.LENGTH_LONG).show()
+            return
+        }
         val camera = try {
-            val cameraId = findBestCamera()
-            Camera.open(cameraId) as Camera
+            Camera.open(cameraId)
         } catch (e: RuntimeException) {
+            Log.e(TAG, "Camera.open failed", e)
+            Toast.makeText(this, R.string.camera_open_failed, Toast.LENGTH_LONG).show()
             return
         }
         mCamera = camera
 
-        val param: Camera.Parameters
-        param = camera.getParameters()
-        val pSize = maxPreviewResolution
-        param.setPreviewSize(pSize!!.width, pSize.height)
-        val previewRatio = pSize.width.toFloat() / pSize.height
-        val display = windowManager.defaultDisplay
-        val size = Point()
-        display.getRealSize(size)
-        val displayWidth = Math.min(size.y, size.x)
-        val displayHeight = Math.max(size.y, size.x)
-        val displayRatio = displayHeight.toFloat() / displayWidth
-        var previewHeight = displayHeight
-        val surfaceView = mSurfaceView
-        val ud = hUD
-        if (displayRatio > previewRatio && surfaceView != null && ud != null) {
-            val surfaceParams = surfaceView.layoutParams
-            previewHeight = (size.y.toFloat() / displayRatio * previewRatio).toInt()
-            surfaceParams.height = previewHeight
-            surfaceView.layoutParams = surfaceParams
-            ud.layoutParams.height = previewHeight
-        }
-        val hotAreaSpaceWidth: Int
-        val hotAreaSpaceHeight: Int
+        val vfW = viewfinderContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val vfH = viewfinderContainer.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        val containerRatio = vfH.toFloat() / max(1, vfW).toFloat()
 
-        val sharedPref = PreferenceManager.getDefaultSharedPreferences(this)
-        val docPageFormat: String? = sharedPref.getString("document_page_format", "0")
-        this.mDocumentAspectRatio = 0.0
-        if (docPageFormat == "0.0001") {
-            val customPageWidth: Float = sharedPref.getString("custom_pageformat_width", "0")!!.toFloat()
-            val customPageHeight: Float = sharedPref.getString("custom_pageformat_height", "0")!!.toFloat()
-            if (customPageWidth > 0 && customPageHeight > 0) {
-                this.mDocumentAspectRatio = (customPageHeight / customPageWidth).toDouble()
-            }
+        val param = camera.parameters
+        param.pictureFormat = ImageFormat.JPEG
+
+        val pSize = selectOptimalPreviewSize(param.supportedPreviewSizes ?: emptyList(), containerRatio)
+        if (pSize == null) {
+            releaseCamera()
+            Toast.makeText(this, R.string.camera_open_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        param.setPreviewSize(pSize.width, pSize.height)
+        cachedPreviewWidth = pSize.width
+        cachedPreviewHeight = pSize.height
+
+        // Center-crop SurfaceView + HUD to preserve exact camera aspect ratio inside the rounded Swiss viewfinder
+        val previewRatio = pSize.width.toFloat() / pSize.height.toFloat() // height/width in portrait
+        val targetW: Int
+        val targetH: Int
+        if (containerRatio > previewRatio) {
+            targetH = vfH
+            targetW = (vfH / previewRatio).toInt().coerceAtLeast(vfW)
         } else {
-            this.mDocumentAspectRatio = docPageFormat!!.toFloat().toDouble()
+            targetW = vfW
+            targetH = (vfW * previewRatio).toInt().coerceAtLeast(vfH)
+        }
+        val surfaceLp = FrameLayout.LayoutParams(targetW, targetH, Gravity.CENTER)
+        mSurfaceView.layoutParams = surfaceLp
+        hUD?.layoutParams = FrameLayout.LayoutParams(targetW, targetH, Gravity.CENTER)
+
+        val docPageFormat = mSharedPref.getString("document_page_format", "0")
+        mDocumentAspectRatio = if (docPageFormat == "0.0001") {
+            val w = Utils.parsePositiveFloat(mSharedPref.getString("custom_pageformat_width", "0"))
+            val h = Utils.parsePositiveFloat(mSharedPref.getString("custom_pageformat_height", "0"))
+            if (w > 0f && h > 0f) (h / w).toDouble() else 0.0
+        } else {
+            Utils.parsePositiveFloat(docPageFormat).toDouble()
         }
 
-        var hotArea = Utils.getHotArea(pSize.width, pSize.height, this)
-
-        hotAreaSpaceWidth = hotArea!![1]
-        hotAreaSpaceHeight = hotArea!![0]
-
-        val angleNorthWest = findViewById<ImageView>(R.id.nw_angle)
-        val paramsNW = angleNorthWest.layoutParams as RelativeLayout.LayoutParams
-        paramsNW.leftMargin = hotAreaSpaceWidth - paramsNW.width
-        paramsNW.topMargin = hotAreaSpaceHeight - paramsNW.height
-        angleNorthWest.layoutParams = paramsNW
-        val angleNorthEast = findViewById<ImageView>(R.id.ne_angle)
-        val paramsNE = angleNorthEast.layoutParams as RelativeLayout.LayoutParams
-        paramsNE.leftMargin = displayWidth - hotAreaSpaceWidth
-        paramsNE.topMargin = hotAreaSpaceHeight - paramsNE.height
-        angleNorthEast.layoutParams = paramsNE
-        val angleSouthEast = findViewById<ImageView>(R.id.se_angle)
-        val paramsSE = angleSouthEast.layoutParams as RelativeLayout.LayoutParams
-        paramsSE.leftMargin = displayWidth - hotAreaSpaceWidth
-        paramsSE.topMargin = previewHeight - hotAreaSpaceHeight
-        angleSouthEast.layoutParams = paramsSE
-        val angleSouthWest = findViewById<ImageView>(R.id.sw_angle)
-        val paramsSW = angleSouthWest.layoutParams as RelativeLayout.LayoutParams
-        paramsSW.leftMargin = hotAreaSpaceWidth - paramsSW.width
-        paramsSW.topMargin = previewHeight - hotAreaSpaceHeight
-        angleSouthWest.layoutParams = paramsSW
-        val maxRes = getMaxPictureResolution(previewRatio)
+        val maxRes = getMaxPictureResolution(param.supportedPictureSizes ?: emptyList(), previewRatio)
         if (maxRes != null) {
             param.setPictureSize(maxRes.width, maxRes.height)
-            Log.d(TAG, "max supported picture resolution: " + maxRes.width + "x" + maxRes.height)
         }
-        val pm = packageManager
-        if (pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) {
-            param.flashMode = if (mFlashMode) Camera.Parameters.FLASH_MODE_TORCH else Camera.Parameters.FLASH_MODE_OFF
+
+        val supportedFlash = param.supportedFlashModes
+        if (supportedFlash != null) {
+            val mode = if (mFlashMode) Camera.Parameters.FLASH_MODE_TORCH else Camera.Parameters.FLASH_MODE_OFF
+            if (supportedFlash.contains(mode)) {
+                param.flashMode = mode
+            }
         }
-        camera.setParameters(param)
+
+        try {
+            camera.parameters = param
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Failed to set camera parameters", e)
+        }
+
         mBugRotate = mSharedPref.getBoolean("bug_rotate", false)
-        if (mBugRotate) {
-            camera.setDisplayOrientation(270)
-        } else {
-            camera.setDisplayOrientation(90)
-        }
-        mImageProcessor.setBugRotate(mBugRotate)
+        camera.setDisplayOrientation(if (mBugRotate) 270 else 90)
+        mImageProcessor?.reloadPreferences()
+        mImageProcessor?.setBugRotate(mBugRotate)
 
         setFocusParameters()
-
-        // some devices doesn't call the AutoFocusMoveCallback - fake the
-        // focus to true at the start
         mFocused = true
         safeToTakePicture = true
+
+        if (mediaActionSound == null) {
+            mediaActionSound = MediaActionSound().apply {
+                load(MediaActionSound.SHUTTER_CLICK)
+            }
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        mSurfaceHolder = holder
+        openAndConfigureCamera(holder)
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        mSurfaceHolder = holder
+        if (mCamera == null) {
+            openAndConfigureCamera(holder)
+        }
         refreshCamera()
     }
 
     private fun refreshCamera() {
         val camera = mCamera ?: return
-
+        val holder = mSurfaceHolder ?: return
         try {
             camera.stopPreview()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
         try {
-            camera.setPreviewDisplay(mSurfaceHolder)
+            camera.setPreviewDisplay(holder)
             camera.startPreview()
             camera.setPreviewCallback(this)
         } catch (e: Exception) {
+            Log.w(TAG, "refreshCamera failed: ${e.message}")
         }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        val camera = mCamera ?: return
-        camera.stopPreview()
-        camera.setPreviewCallback(null)
-        camera.release()
-        mCamera = null
+        releaseCamera()
     }
 
     override fun onPreviewFrame(data: ByteArray, camera: Camera) {
-        val pictureSize = camera.parameters.previewSize
-        Log.d(TAG, "onPreviewFrame - received image " + pictureSize.width + "x" + pictureSize.height
-                + " focused: " + mFocused + " imageprocessor: " + if (imageProcessorBusy) "busy" else "available")
-        if (mFocused && !imageProcessorBusy) {
-            setImageProcessorBusy(true)
-            val yuv = Mat(Size(pictureSize.width.toDouble(), pictureSize.height * 1.5), CvType.CV_8UC1)
+        if (!openCvInitialized || !mFocused || imageProcessorBusy) return
+        val w = cachedPreviewWidth
+        val h = cachedPreviewHeight
+        if (w <= 0 || h <= 0) return
+
+        val expectedYuvBytes = w * h * 3 / 2
+        if (data.size < expectedYuvBytes) return
+
+        setImageProcessorBusy(true)
+        var yuv: Mat? = null
+        try {
+            yuv = Mat(Size(w.toDouble(), h * 1.5), CvType.CV_8UC1)
             yuv.put(0, 0, data)
-            val mat = Mat(Size(pictureSize.width.toDouble(), pictureSize.height.toDouble()), CvType.CV_8UC4)
-            Imgproc.cvtColor(yuv, mat, Imgproc.COLOR_YUV2RGBA_NV21, 4)
-            yuv.release()
-            sendImageProcessorMessage("previewFrame", PreviewFrame(mat, autoMode, !(autoMode || scanClicked)))
+            val rgba = Mat(Size(w.toDouble(), h.toDouble()), CvType.CV_8UC4)
+            Imgproc.cvtColor(yuv, rgba, Imgproc.COLOR_YUV2RGBA_NV21, 4)
+            sendImageProcessorMessage("previewFrame", PreviewFrame(rgba, autoMode, !(autoMode || scanClicked)))
+        } catch (e: Throwable) {
+            Log.e(TAG, "onPreviewFrame error", e)
+            setImageProcessorBusy(false)
+        } finally {
+            yuv?.release()
         }
     }
 
     fun invalidateHUD() {
-        runOnUiThread { hUD!!.invalidate() }
+        runOnUiThread { hUD?.invalidate() }
     }
 
-    private inner class ResetShutterColor : Runnable {
-        override fun run() {
-            scanDocButton.backgroundTintList = null
-        }
-    }
-
-    private val resetShutterColor = ResetShutterColor()
     fun requestPicture(): Boolean {
         val camera = mCamera ?: return false
-
         if (safeToTakePicture) {
-            runOnUiThread(resetShutterColor)
             safeToTakePicture = false
-            camera.takePicture(null, null, mThis)
-            return true
+            return try {
+                camera.takePicture(null, null, this)
+                true
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "takePicture failed", e)
+                safeToTakePicture = true
+                waitSpinnerInvisible()
+                false
+            }
         }
         return false
     }
@@ -658,18 +1088,15 @@ class OpenNoteScannerActivity : AppCompatActivity(), NavigationView.OnNavigation
     override fun onPictureTaken(data: ByteArray, camera: Camera) {
         shootSound()
         setFocusParameters()
-        val pictureSize = camera.parameters.pictureSize
-        Log.d(TAG, "onPictureTaken - received image " + pictureSize.width + "x" + pictureSize.height)
-        mat = Mat(Size(pictureSize.width.toDouble(), pictureSize.height.toDouble()), CvType.CV_8U).also {
-            it.put(0, 0, data)
-        }
+        pendingPictureBytes = data
 
         if (mSharedPref.getBoolean("custom_scan_topic", false)) {
-            val fm = supportFragmentManager
-            val scanTopicDialogFragment = ScanTopicDialogFragment()
-            scanTopicDialogFragment.show(fm, getString(R.string.scan_topic_dialog_title))
-            return
+            if (!isFinishing && !isDestroyed) {
+                ScanTopicDialogFragment().show(supportFragmentManager, "scan_topic_dialog")
+                return
+            }
         }
+        scanTopic = null
         issueProcessingOfTakenPicture()
     }
 
@@ -679,182 +1106,199 @@ class OpenNoteScannerActivity : AppCompatActivity(), NavigationView.OnNavigation
     }
 
     private fun issueProcessingOfTakenPicture() {
-        setImageProcessorBusy(true)
-        sendImageProcessorMessage("pictureTaken", mat)
+        val bytes = pendingPictureBytes
+        pendingPictureBytes = null
         scanClicked = false
         safeToTakePicture = true
+        if (bytes == null) {
+            waitSpinnerInvisible()
+            refreshCamera()
+            return
+        }
+
+        val isIntentCapture = intent?.action == MediaStore.ACTION_IMAGE_CAPTURE
+        val reviewEnabled = mSharedPref.getBoolean("review_after_capture", true)
+
+        if (reviewEnabled && !batchMode && !autoMode && !isIntentCapture) {
+            waitSpinnerVisible()
+            helperExecutor.execute {
+                val tempFile = prepareUprightTempCapture(bytes)
+                runOnUiThread {
+                    waitSpinnerInvisible()
+                    if (tempFile == null || isFinishing || isDestroyed) {
+                        notifyImageSaveFailed()
+                        refreshCamera()
+                    } else {
+                        val reviewIntent = Intent(this, ScanReviewActivity::class.java).apply {
+                            putExtra(ScanReviewActivity.EXTRA_MODE, ScanReviewActivity.MODE_CAPTURE_SINGLE)
+                            putExtra(ScanReviewActivity.EXTRA_TEMP_FILE_PATH, tempFile.absolutePath)
+                            putExtra(ScanReviewActivity.EXTRA_SCAN_TOPIC, scanTopic)
+                            putExtra(ScanReviewActivity.EXTRA_DEFAULT_FILTER, currentFilterMode.prefValue)
+                        }
+                        reviewActivityLauncher.launch(reviewIntent)
+                    }
+                }
+            }
+            return
+        }
+
+        setImageProcessorBusy(true)
+        sendImageProcessorMessage("pictureTaken", bytes)
+    }
+
+    private fun prepareUprightTempCapture(jpegBytes: ByteArray): File? {
+        var encoded: MatOfByte? = null
+        var img: Mat? = null
+        var transposed: Mat? = null
+        var upright: Mat? = null
+        return try {
+            encoded = MatOfByte(*jpegBytes)
+            img = Imgcodecs.imdecode(encoded, Imgcodecs.IMREAD_COLOR)
+            if (img == null || img.empty()) return null
+            if (mBugRotate) {
+                Core.flip(img, img, -1)
+            }
+            transposed = img.t()
+            upright = Mat()
+            Core.flip(transposed, upright, 1)
+            val uprightBytes = DocumentEnhanceEngine.encodeBgrMat(upright, isPng = false, jpegQuality = 94)
+                ?: return null
+            val tmp = File.createTempFile("ons_raw_", ".jpg", cacheDir)
+            FileOutputStream(tmp).use { it.write(uprightBytes) }
+            tmp
+        } catch (e: Exception) {
+            Log.e(TAG, "prepareUprightTempCapture failed", e)
+            null
+        } finally {
+            upright?.release()
+            transposed?.release()
+            img?.release()
+            encoded?.release()
+        }
     }
 
     fun sendImageProcessorMessage(messageText: String, obj: Any?) {
-        Log.d(TAG, "sending message to ImageProcessor: " + messageText + " - " + obj.toString())
-        val msg = mImageProcessor.obtainMessage()
+        val processor = mImageProcessor ?: return
+        val msg = processor.obtainMessage()
         msg.obj = OpenNoteMessage(messageText, obj)
-        mImageProcessor.sendMessage(msg)
+        processor.sendMessage(msg)
     }
 
     fun saveDocument(scannedDocument: ScannedDocument) {
         val doc = scannedDocument.processed ?: scannedDocument.original
-        val intent = intent
-        val fileName: String
-        var isIntent = false
-        var fileUri: Uri? = null
-        var imgSuffix = ".jpg"
-        if (mSharedPref.getBoolean("save_png", false)) {
-            imgSuffix = ".png"
-        }
-        if (intent.action == "android.media.action.IMAGE_CAPTURE") {
-            fileUri = intent.getParcelableExtra<Parcelable>(MediaStore.EXTRA_OUTPUT) as Uri
-            Log.d(TAG, "intent uri: $fileUri")
-            fileName = try {
-                File.createTempFile("onsFile", imgSuffix, this.cacheDir).path
-            } catch (e: IOException) {
-                e.printStackTrace()
-                return
-            }
-            isIntent = true
+        val isPng = mSharedPref.getBoolean("save_png", false)
+        val suffix = if (isPng) ".png" else ".jpg"
+        val isIntentCapture = intent?.action == MediaStore.ACTION_IMAGE_CAPTURE
+
+        val rotated = Mat()
+        val encoded = MatOfByte()
+        val encodeParams = if (isPng) {
+            MatOfInt(Imgcodecs.IMWRITE_PNG_COMPRESSION, 3)
         } else {
-            val folderName = mSharedPref.getString("storage_folder", "OpenNoteScanner")
-            val folder = File(Environment.getExternalStorageDirectory().toString(), "/$folderName")
-            if (!folder.exists()) {
-                folder.mkdirs()
-                Log.d(TAG, "wrote: created folder " + folder.path)
-            }
-            fileName = createFileName(imgSuffix, folderName)
+            MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 92)
         }
-        val endDoc = Mat(java.lang.Double.valueOf(doc.size().width).toInt(),
-                java.lang.Double.valueOf(doc.size().height).toInt(), CvType.CV_8UC4)
-        Core.flip(doc.t(), endDoc, 1)
-        Imgcodecs.imwrite(fileName, endDoc)
-        endDoc.release()
-        try {
-            val exif = ExifInterface(fileName)
-            exif.setAttribute("UserComment", "Generated using Open Note Scanner")
-            val nowFormatted = mDateFormat.format(Date().time)
-            exif.setAttribute(ExifInterface.TAG_DATETIME, nowFormatted)
-            exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, nowFormatted)
-            exif.setAttribute("Software", "OpenNoteScanner " + BuildConfig.VERSION_NAME + " https://goo.gl/2JwEPq")
-            exif.saveAttributes()
-        } catch (e: IOException) {
-            e.printStackTrace()
-        }
-        if (isIntent && fileUri != null) {
-            var inputStream: InputStream? = null
-            var realOutputStream: OutputStream? = null
+
+        val imageBytes: ByteArray = try {
+            val transposed = doc.t()
             try {
-                inputStream = FileInputStream(fileName)
-                realOutputStream = this.contentResolver.openOutputStream(fileUri)
-                // Transfer bytes from in to out
-                val buffer = ByteArray(1024)
-                var len: Int
-                while (inputStream.read(buffer).also { len = it } > 0) {
-                    realOutputStream!!.write(buffer, 0, len)
-                }
-            } catch (e: FileNotFoundException) {
-                e.printStackTrace()
-                return
-            } catch (e: IOException) {
-                e.printStackTrace()
-                return
+                Core.flip(transposed, rotated, 1)
             } finally {
-                try {
-                    inputStream!!.close()
-                    realOutputStream!!.close()
-                } catch (e: IOException) {
-                    e.printStackTrace()
+                transposed.release()
+            }
+            val ok = Imgcodecs.imencode(suffix, rotated, encoded, encodeParams)
+            if (!ok) {
+                notifyImageSaveFailed()
+                runOnUiThread { refreshCamera() }
+                return
+            }
+            encoded.toArray()
+        } finally {
+            rotated.release()
+            encoded.release()
+            encodeParams.release()
+        }
+
+        if (isIntentCapture) {
+            val outputUri = IntentCompat.getParcelableExtra(intent, MediaStore.EXTRA_OUTPUT, Uri::class.java)
+            if (outputUri != null) {
+                val ok = StorageHelper.writeBytesToOutputUri(this, outputUri, imageBytes, isPng)
+                runOnUiThread {
+                    if (ok) {
+                        setResult(RESULT_OK, intent)
+                    } else {
+                        setResult(RESULT_CANCELED)
+                        Toast.makeText(applicationContext, R.string.image_save_failed, Toast.LENGTH_LONG).show()
+                    }
+                    finish()
+                }
+            } else {
+                val thumb = decodeSmallThumbnail(imageBytes, 512)
+                runOnUiThread {
+                    if (thumb != null) {
+                        setResult(RESULT_OK, Intent().putExtra("data", thumb))
+                    } else {
+                        setResult(RESULT_CANCELED)
+                    }
+                    finish()
                 }
             }
-        }
-        Log.d(TAG, "wrote: $fileName")
-        if (isIntent) {
-            File(fileName).delete()
-            setResult(RESULT_OK, intent)
-            finish()
-        } else {
-            animateDocument(fileName, scannedDocument)
-            Utils.addImageToGallery(fileName, this)
+            return
         }
 
-        // Record goal "PictureTaken"
-        TrackHelper.track().event("Picture", "PictureTaken").with(tracker)
-        refreshCamera()
+        val savedUri = StorageHelper.saveScannedImage(this, imageBytes, isPng, scanTopic)
+        if (savedUri == null) {
+            notifyImageSaveFailed()
+            runOnUiThread { refreshCamera() }
+            return
+        }
+
+        val thumbBitmap = Utils.decodeSampledBitmapFromUri(this, savedUri, 480, 640)
+        runOnUiThread {
+            if (batchMode) {
+                batchCapturedUris.add(savedUri)
+                updateBatchDockUi()
+            }
+            refreshGalleryCountAsync()
+            AnimationRunnable(this, savedUri, scannedDocument, thumbBitmap).run()
+            refreshCamera()
+        }
     }
 
-    private fun createFileName(imgSuffix: String, folderName: String?): String {
-        var fileName: String
-        fileName = (Environment.getExternalStorageDirectory().toString()
-                + "/" + folderName + "/")
-        if (scanTopic != null) {
-            fileName += "$scanTopic-"
+    private fun decodeSmallThumbnail(bytes: ByteArray, maxEdge: Int): Bitmap? {
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            opts.inSampleSize = Utils.calculateInSampleSize(opts, maxEdge, maxEdge)
+            opts.inJustDecodeBounds = false
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        } catch (_: Exception) {
+            null
         }
-        fileName += ("DOC-"
-                + SimpleDateFormat("yyyyMMdd-HHmmss").format(Date())
-                + imgSuffix)
-        return fileName
-    }
-
-    private fun animateDocument(filename: String, quadrilateral: ScannedDocument) {
-        val runnable = AnimationRunnable(this, filename, quadrilateral)
-        runOnUiThread(runnable)
     }
 
     private fun shootSound() {
-        val meng = getSystemService(AUDIO_SERVICE) as AudioManager
-        val volume = meng.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
-        if (volume != 0) {
-            if (_shootMP == null) {
-                _shootMP = MediaPlayer.create(this, Uri.parse("file:///system/media/audio/ui/camera_click.ogg"))
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            if (am.getStreamVolume(AudioManager.STREAM_NOTIFICATION) != 0) {
+                mediaActionSound?.play(MediaActionSound.SHUTTER_CLICK)
             }
-            if (_shootMP != null) {
-                _shootMP!!.start()
-            }
+        } catch (_: Exception) {
         }
     }
 
-    override fun onNavigationItemSelected(item: MenuItem): Boolean {
-        return false
+    override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            System.arraycopy(event.values, 0, accelerometerReading, 0, min(event.values.size, accelerometerReading.size))
+        } else if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+            System.arraycopy(event.values, 0, magnetometerReading, 0, min(event.values.size, magnetometerReading.size))
+        }
     }
 
-    private fun statsOptInDialog() {
-        val statsOptInDialog = AlertDialog.Builder(this)
-        statsOptInDialog.setTitle(getString(R.string.stats_optin_title))
-        statsOptInDialog.setMessage(getString(R.string.stats_optin_text))
-        statsOptInDialog.setPositiveButton(R.string.answer_yes) { dialog: DialogInterface, which: Int ->
-            mSharedPref.edit().putBoolean("usage_stats", true).apply()
-            mSharedPref.edit().putBoolean("isFirstRun", false).apply()
-            dialog.dismiss()
-        }
-        statsOptInDialog.setNegativeButton(R.string.answer_no) { dialog: DialogInterface, which: Int ->
-            mSharedPref.edit().putBoolean("usage_stats", false).apply()
-            mSharedPref.edit().putBoolean("isFirstRun", false).apply()
-            dialog.dismiss()
-        }
-        statsOptInDialog.setNeutralButton(R.string.answer_later) { dialog: DialogInterface, which: Int -> dialog.dismiss() }
-        statsOptInDialog.create().show()
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        // No-op
     }
 
     companion object {
-        /**
-         * Some older devices needs a small delay between UI widget updates
-         * and a change of the status and navigation bar.
-         */
-        private const val UI_ANIMATION_DELAY = 300
-        private const val CREATE_PERMISSIONS_REQUEST_CAMERA = 1
-        private const val MY_PERMISSIONS_REQUEST_WRITE = 3
-        private const val RESUME_PERMISSIONS_REQUEST_CAMERA = 11
         private const val TAG = "OpenNoteScannerActivity"
-    }
-
-    // Get readings from accelerometer and magnetometer. To simplify calculations,
-    // consider storing these readings as unit vectors.
-    override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            System.arraycopy(event.values, 0, accelerometerReading, 0, accelerometerReading.size)
-        } else if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
-            System.arraycopy(event.values, 0, magnetometerReading, 0, magnetometerReading.size)
-        }
-    }
-
-    override fun onAccuracyChanged(p0: Sensor?, p1: Int) {
-        // TODO("Not yet implemented")
     }
 }

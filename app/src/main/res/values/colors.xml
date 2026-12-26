@@ -1,8 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#00E676</color>
-    <color name="colorPrimaryDark">#00C853</color>
-    <color name="colorAccent">#00E676</color>
+    <!-- Style B: Swiss Porcelain & Pine (Light) -->
+    <color name="colorPrimary">#1B6B50</color>
+    <color name="colorPrimaryDark">#13523D</color>
+    <color name="colorAccent">#1B6B50</color>
+
+    <color name="swiss_bg">#F5F6F3</color>
+    <color name="swiss_surface">#FFFFFF</color>
+    <color name="swiss_surface_tonal">#ECEFE9</color>
+    <color name="swiss_pine">#1B6B50</color>
+    <color name="swiss_pine_pressed">#13523D</color>
+    <color name="swiss_pine_container">#E3F1EB</color>
+    <color name="swiss_pine_border">#C2DDD2</color>
+    <color name="swiss_viewfinder_border">#D9DFD8</color>
+    <color name="swiss_popup_bg">#FFFFFFFF</color>
+    <color name="swiss_danger">#C53B3B</color>
+    <color name="swiss_danger_container">#FDECEC</color>
+    <color name="swiss_switch_track_off">#D5DCD6</color>
+    <color name="swiss_switch_thumb">#FFFFFF</color>
+
+    <!-- Shared semantic aliases -->
+    <color name="surface_background">#F5F6F3</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="viewer_background">#141917</color>
+    <color name="text_primary">#17211C</color>
+    <color name="text_secondary">#56655D</color>
+    <color name="text_muted">#7A8880</color>
+    <color name="border_subtle">#DFE4DD</color>
 
     <color name="black_overlay">#66000000</color>
+    <color name="scanner_capsule_bg">#EBF6F7F5</color>
+    <color name="scanner_fab_bg">#1B6B50</color>
+    <color name="scanner_icon_active">#1B6B50</color>
+    <color name="scanner_icon_inactive">#56655D</color>
+    <color name="gallery_selected_scrim">#261B6B50</color>
+    <color name="tag_active">#1B6B50</color>
+    <color name="tag_inactive">#8C9891</color>
 </resources>
