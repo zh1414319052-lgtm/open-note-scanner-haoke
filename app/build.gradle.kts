@@ -109,7 +109,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.android.material:material:1.12.0")
 
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.6.0")
     implementation("org.opencv:opencv:4.12.0")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("io.noties.markwon:core:4.6.2")
